@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -82,8 +83,8 @@ type Config struct {
 	// unfinished upload for an abandoned one. It exceeds BackupTimeout, so
 	// an upload that is still running is never touched.
 	StaleUploadAge time.Duration
-	// SidecarImage is the oap-backup image used in the pods of targets in
-	// sidecar mode; empty disables that mode.
+	// SidecarImage is the oap-backup image that uploads the backups: it runs
+	// in the backup pods, next to the backup command.
 	SidecarImage string
 	// ShutdownTimeout is how long running backups may continue after
 	// SIGTERM before they are cancelled.
@@ -143,10 +144,10 @@ func load(args []string, getenv func(string) string, describe func(*flag.FlagSet
 	maxConcurrent := fs.Int("max_concurrent", 2, "maximum number of backups running at the same time")
 	retries := fs.Int("retries", 2, "how many times a failed backup is retried")
 	retryDelay := fs.Duration("retry_delay", 5*time.Minute, "delay between backup retries")
-	backupTimeout := fs.Duration("backup_timeout", time.Hour, "timeout of a single backup attempt (backup command and upload)")
-	helperTimeout := fs.Duration("helper_timeout", 2*time.Minute, "how long to wait for a helper pod to become Running")
+	backupTimeout := fs.Duration("backup_timeout", time.Hour, "timeout of a single backup attempt (backup command and upload); with oap/backup-parts: of listing the parts and of every part")
+	helperTimeout := fs.Duration("helper_timeout", 2*time.Minute, "how long to wait for the containers of a backup pod to start")
 	staleUploadAge := fs.Duration("stale_upload_age", 48*time.Hour, "delete unfinished uploads (ftp: .tmp files, s3: multipart uploads) older than this; must exceed --backup_timeout")
-	sidecarImage := fs.String("sidecar_image", "", "oap-backup image for the pods of targets with oap/backup-mode: sidecar (without it such targets are invalid)")
+	sidecarImage := fs.String("sidecar_image", "", "oap-backup image for the backup pods, where it uploads the output of the backup command (required)")
 	shutdownTimeout := fs.Duration("shutdown_timeout", 30*time.Second, "on SIGTERM, how long running backups may finish before they are cancelled")
 
 	loadStorage := StorageFlags(fs)
@@ -220,6 +221,13 @@ func load(args []string, getenv func(string) string, describe func(*flag.FlagSet
 
 	if err := loadStorage(&cfg, getenv); err != nil {
 		return Config{}, err
+	}
+	if cfg.SidecarImage == "" {
+		return Config{}, errors.New("--sidecar_image is required: the oap-backup image, normally the one of this service")
+	}
+	if cfg.Storage == StorageS3 && (cfg.S3.AccessKey == "" || cfg.S3.SecretKey == "") {
+		return Config{}, fmt.Errorf("$%s and $%s are required with --storage=s3: the backup pods do not have this service's IAM role",
+			EnvS3AccessKey, EnvS3SecretKey)
 	}
 	return cfg, nil
 }

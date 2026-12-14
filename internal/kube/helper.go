@@ -33,9 +33,10 @@ func HelperPodName(pod string) string {
 	return name
 }
 
-// BuildHelperPod builds a pod that runs image with "sleep infinity" and has
-// the same volumes and volume mounts as src's container, so a backup command
-// can read the source's data with tools the source image does not ship.
+// BuildHelperPod builds a pod with one container, HelperContainer, that has
+// image and the same volumes and volume mounts as src's container, so a
+// backup command can read the source's data with tools the source image does
+// not ship. The caller sets the container's command.
 //
 // The helper is pinned to the source pod's node (and tolerates its taints),
 // so ReadWriteOnce / local PersistentVolumes and hostPath volumes resolve to
@@ -94,7 +95,6 @@ func BuildHelperPod(src *corev1.Pod, container, image string, env []corev1.EnvVa
 			Containers: []corev1.Container{{
 				Name:         HelperContainer,
 				Image:        image,
-				Command:      []string{"sleep", "infinity"},
 				Env:          append(helperEnv(source), env...),
 				EnvFrom:      helperEnvFrom(source),
 				VolumeMounts: mounts,
@@ -148,7 +148,7 @@ func helperEnvFrom(source *corev1.Container) []corev1.EnvFromSource {
 	return out
 }
 
-// Helpers creates and deletes helper pods.
+// Helpers watches and deletes helper pods.
 type Helpers struct {
 	Client       kubernetes.Interface
 	Timeout      time.Duration
@@ -160,60 +160,6 @@ func (h *Helpers) poll() time.Duration {
 		return h.PollInterval
 	}
 	return 2 * time.Second
-}
-
-// Create starts a helper pod for namespace/pod's container, with env set on
-// its container, and waits until it is Running. A stale helper with the same name is deleted first. On error,
-// any helper pod that was created is deleted again, and the error says why
-// it did not start (see notRunningReason). Returns the helper name.
-func (h *Helpers) Create(ctx context.Context, namespace, pod, container, image string, env []corev1.EnvVar) (string, error) {
-	src, err := h.Client.CoreV1().Pods(namespace).Get(ctx, pod, metav1.GetOptions{})
-	if err != nil {
-		return "", fmt.Errorf("reading source pod: %w", err)
-	}
-	manifest, err := BuildHelperPod(src, container, image, env)
-	if err != nil {
-		return "", err
-	}
-	name := manifest.Name
-
-	if err := h.deleteAndWait(ctx, namespace, name); err != nil {
-		return "", fmt.Errorf("removing stale helper pod %s: %w", name, err)
-	}
-	if _, err := h.Client.CoreV1().Pods(namespace).Create(ctx, manifest, metav1.CreateOptions{}); err != nil {
-		return "", fmt.Errorf("creating helper pod %s: %w", name, err)
-	}
-
-	var last *corev1.Pod
-	err = wait.PollUntilContextTimeout(ctx, h.poll(), h.Timeout, true, func(ctx context.Context) (bool, error) {
-		p, err := h.Client.CoreV1().Pods(namespace).Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			return false, err
-		}
-		last = p
-		switch p.Status.Phase {
-		case corev1.PodRunning:
-			return true, nil
-		case corev1.PodFailed, corev1.PodSucceeded:
-			return false, fmt.Errorf("helper pod %s terminated (phase=%s)", name, p.Status.Phase)
-		}
-		return false, nil
-	})
-	if err != nil {
-		// ctx may already be done; diagnostics and cleanup get their own.
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		detail := `last phase=""`
-		if last != nil {
-			detail = fmt.Sprintf("last phase=%q", last.Status.Phase)
-		}
-		if why := h.notRunningReason(cleanupCtx, namespace, name, last); why != "" {
-			detail += "; " + why
-		}
-		_ = h.Delete(cleanupCtx, namespace, name)
-		return "", fmt.Errorf("helper pod %s did not reach Running within %s (%s): %w", name, h.Timeout, detail, err)
-	}
-	return name, nil
 }
 
 // notRunningReason explains, best effort, why helper pod name (last seen as
@@ -314,8 +260,8 @@ func (h *Helpers) Delete(ctx context.Context, namespace, name string) error {
 }
 
 // deletePod deletes pod: a sidecar pod within its termination grace period,
-// so that an upload that is still running can clean up after itself, and a
-// helper pod immediately.
+// so that an upload that is still running can clean up after itself, and one
+// without an upload (made by an older version) immediately.
 func (h *Helpers) deletePod(ctx context.Context, pod *corev1.Pod) error {
 	for _, c := range pod.Spec.Containers {
 		if c.Name != UploadContainer {

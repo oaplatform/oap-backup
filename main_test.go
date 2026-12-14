@@ -25,7 +25,7 @@ func TestWriteHelp(t *testing.T) {
 	out := buf.String()
 	for _, want := range []string{
 		"oap-backup list", "oap-backup describe <namespace>/<pod>", "oap-backup run --all", "oap-backup refresh", "oap-backup status", "--server URL",
-		"oap-backup --storage=ftp --ftp_addr=<host:port>", "oap-backup --storage=s3 --s3_endpoint=",
+		"oap-backup --sidecar_image=<oap-backup image> --storage=ftp --ftp_addr=<host:port>", "--storage=s3 --s3_endpoint=",
 		"Service flags:", "--backup_timeout duration", "--s3_bucket string",
 		"FTP_PASSWORD", "S3_ACCESS_KEY, S3_SECRET_KEY", "OAP_BACKUP_SERVER",
 	} {

@@ -1,5 +1,6 @@
-# PostgreSQL backed up every 6 hours with pg_dumpall, run inside the
-# postgres container itself. Output is plain SQL; oap/backup-compression
+# PostgreSQL backed up every 6 hours with pg_dumpall. The command runs in a pod
+# of its own, with the env of the postgres container, and connects over the
+# network. Output is plain SQL; oap/backup-compression
 # makes oap-backup gzip it (without the annotation it is stored as is):
 # files are named backup-<YYYYMMDDHHMMSS>.sql.gz; the newest 8 are kept.
 apiVersion: apps/v1
@@ -18,7 +19,8 @@ spec:
       labels:
         app: postgres
       annotations:
-        oap/backup-command: "pg_dumpall -U postgres"
+        oap/backup-external-container-image: "postgres:17"
+        oap/backup-command: 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dumpall -h postgres-0.postgres.db.svc -U postgres'
         oap/backup-schedule: "0 */6 * * *"
         oap/backup-file-folder: "db/postgres"
         oap/backup-file-extension: ".sql"
@@ -46,3 +48,16 @@ spec:
         resources:
           requests:
             storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: db
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432

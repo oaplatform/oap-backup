@@ -44,7 +44,7 @@ func (f *fakeJob) Run(ctx context.Context, t annotations.Target, tracker *progre
 	f.mu.Unlock()
 	// A 3 MiB file of which 1.5 MiB is on the storage when the job blocks.
 	tracker.StartUpload()
-	tracker.AddUploaded(3 << 19)
+	tracker.SetUploaded(3 << 19)
 	log := f.logger.With("target", t.Key(), "folder", t.FileFolder)
 	log.Info("running backup command", "pod", t.Pod, "command", t.Command)
 	defer log.Info("prune complete", "deleted", 0, "kept", 1)
@@ -75,6 +75,7 @@ func pod(name string, extra map[string]string) *corev1.Pod {
 		annotations.FileFolder:        "db/" + name,
 		annotations.FileExtension:     ".sql",
 		annotations.RetentionKeepLast: "3",
+		annotations.ExternalImage:     "postgres:17",
 		annotations.Schedule:          "0 */6 * * *",
 		annotations.Compression:       "gzip",
 	}
@@ -116,7 +117,6 @@ func newEnv(t *testing.T) *env {
 			annotations.Parts:            "true",
 			annotations.PartsCommand:     "list-parts",
 			annotations.Command:          "pg_dump -t {PART_ID}",
-			annotations.ExternalImage:    "postgres:17",
 			annotations.Compression:      "zstd",
 			annotations.CompressionLevel: "19",
 		}),

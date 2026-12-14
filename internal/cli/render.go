@@ -54,9 +54,7 @@ func renderDetail(w io.Writer, d api.TargetDetail, now time.Time) {
 	row("Status", status(d.TargetStatus))
 	row("Mode", mode(t))
 	row("Container", t.Container)
-	if t.ExternalImage != "" {
-		row("Helper image", t.ExternalImage)
-	}
+	row("Image", t.ExternalImage)
 	if t.Parts {
 		row("Parts command", oneLine(t.PartsCommandDisplay()))
 	}
@@ -162,9 +160,6 @@ func status(t scheduler.TargetStatus) string {
 func mode(t annotations.Target) string {
 	if t.Parts {
 		return "parts"
-	}
-	if t.Sidecar() {
-		return "sidecar"
 	}
 	return "single"
 }

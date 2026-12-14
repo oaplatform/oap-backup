@@ -3,6 +3,8 @@ package sidecar
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,9 +21,15 @@ import (
 type memStore struct {
 	storage.Storage
 	stored map[string]string
+	// fail has uploads fail, by "<dir>/<name>", after the first bytes.
+	fail map[string]bool
 }
 
 func (m *memStore) Upload(_ context.Context, dir, name string, body io.Reader, progress func(int64)) (string, int64, error) {
+	if m.fail[dir+"/"+name] {
+		_, _ = body.Read(make([]byte, 1))
+		return "", 0, errors.New("disk full")
+	}
 	data, err := io.ReadAll(body)
 	if err != nil {
 		return "", 0, err
@@ -40,7 +48,7 @@ func TestUpload(t *testing.T) {
 		"command fails": {"2\n", "backup command exited with code 2"},
 		"killed":        {"", "did not report its exit code"},
 		"half written":  {"0", "did not report its exit code"},
-		"garbage":       {"x\n", "exit code is"},
+		"garbage":       {"x\n", "the exit code of the backup command is"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -91,5 +99,21 @@ func TestReportProgress(t *testing.T) {
 	u.reportProgress(ctx, &sent)
 	if out.String() != "{\"uploaded_bytes\":5}\n" {
 		t.Errorf("log = %q, want one line as long as nothing changes", out.String())
+	}
+}
+
+// Kubernetes cuts a longer message, which then is no JSON any more.
+func TestTerminationMessage(t *testing.T) {
+	var res Result
+	set := func(text string) any { res.Error = text; return res }
+	for name, text := range map[string]string{"plain": strings.Repeat("x", 10_000), "escaped": strings.Repeat("<\x01", 5_000)} {
+		message := terminationMessage(errors.New(text), set)
+		var got Result
+		if err := json.Unmarshal(message, &got); err != nil || len(message) > maxMessage || len(got.Error) < 100 || !strings.HasSuffix(got.Error, "...") {
+			t.Errorf("%s: %d bytes, %v: %.80s", name, len(message), err, message)
+		}
+	}
+	if got := string(terminationMessage(nil, func(text string) any { return Result{SizeBytes: 5, Error: text} })); got != `{"size_bytes":5}` {
+		t.Errorf("message = %s", got)
 	}
 }

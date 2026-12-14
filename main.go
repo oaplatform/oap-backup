@@ -1,7 +1,7 @@
 // Command oap-backup backs up Kubernetes pods that opt in via oap/backup-*
-// annotations: on each pod's own cron schedule it execs the annotated
-// command in the pod (or in a helper pod), uploads the output to FTP or S3,
-// and prunes old backups.
+// annotations: on each pod's own cron schedule it starts a pod that runs the
+// annotated command and uploads its output to FTP or S3, and prunes old
+// backups.
 //
 // With a subcommand (list, describe, run) it is instead a client of a running
 // oap-backup service; see internal/cli.
@@ -53,9 +53,9 @@ func main() {
 		os.Exit(2)
 	case helpRequested(args):
 		writeHelp(os.Stdout)
-	case args[0] == sidecar.Command:
-		// Not in the help: only the service runs it, in sidecar pods.
-		os.Exit(sidecar.Main(args[1:], os.Getenv))
+	case sidecar.IsCommand(args[0]):
+		// Not in the help: only the service runs it, in backup pods.
+		os.Exit(sidecar.Main(args, os.Getenv))
 	case cli.IsCommand(args[0]):
 		os.Exit(cli.New(os.Getenv, os.Stdout, os.Stderr).Run(args))
 	default:
@@ -83,8 +83,8 @@ func writeHelp(w io.Writer) {
 	fmt.Fprint(w, cli.Usage)
 	fmt.Fprint(w, `
 Service (this is what the Deployment runs):
-  oap-backup --storage=ftp --ftp_addr=<host:port> [flags]
-  oap-backup --storage=s3 --s3_endpoint=<host[:port]> --s3_bucket=<bucket> [flags]
+  oap-backup --sidecar_image=<oap-backup image> --storage=ftp --ftp_addr=<host:port> [flags]
+  oap-backup --sidecar_image=<oap-backup image> --storage=s3 --s3_endpoint=<host[:port]> --s3_bucket=<bucket> [flags]
 
 Service flags:
 `)
@@ -135,12 +135,8 @@ func serve(args []string) {
 
 	m := metrics.New()
 	helpers := &kube.Helpers{Client: client, Timeout: cfg.HelperTimeout}
-	sidecars := &kube.Sidecars{Helpers: helpers, Image: cfg.SidecarImage, Config: cfg}
 	runner := &backup.Runner{
-		Exec:           &kube.RemoteExecutor{Config: restCfg, Client: client},
-		Helpers:        helpers,
-		Scripts:        &kube.Scripts{Client: client},
-		Sidecars:       sidecars,
+		Sidecars:       &kube.Sidecars{Helpers: helpers, Config: cfg},
 		Storage:        store,
 		Metrics:        m,
 		Logger:         logger,
@@ -158,7 +154,6 @@ func serve(args []string) {
 		MaxConcurrent:   cfg.MaxConcurrent,
 		ShutdownTimeout: cfg.ShutdownTimeout,
 		Runner:          jobRunner{runner},
-		Check:           sidecars.Check,
 		Metrics:         m,
 		Logger:          logger,
 	}

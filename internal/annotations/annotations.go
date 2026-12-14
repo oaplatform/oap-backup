@@ -41,17 +41,13 @@ const (
 	PartsCommandField     = "oap/backup-parts-command-field"
 )
 
-// Modes (values of the Mode annotation): how the output of the backup command
-// gets to the storage.
-const (
-	// ModeExec, the default: oap-backup runs the command with pods/exec and
-	// uploads what it reads from it.
-	ModeExec = "exec"
-	// ModeSidecar: the command runs in a helper pod, next to a container
-	// that uploads its output. The data does not pass through the
-	// Kubernetes API or oap-backup.
-	ModeSidecar = "sidecar"
-)
+// ModeSidecar is the only value of the Mode annotation, and the default: the
+// command runs in a pod of its own, next to a container that uploads its
+// output. The annotation remains for pods that already have it.
+const ModeSidecar = "sidecar"
+
+// modeExec is a former value of the Mode annotation, rejected with a hint.
+const modeExec = "exec"
 
 // Kinds of a Ref.
 const (
@@ -145,12 +141,9 @@ type Target struct {
 	FileFolder        string
 	FileExtension     string
 	RetentionKeepLast int
-	// ExternalImage, when set, makes the backup run in a helper pod using
-	// this image and the source container's volumes.
+	// ExternalImage is the image the commands run with, in a pod that has
+	// the source container's env and volumes.
 	ExternalImage string
-	// Mode is ModeExec (also when empty) or ModeSidecar, which requires
-	// ExternalImage and excludes Parts.
-	Mode string
 	// Parts enables partitioned backups: the parts command (PartsCommand
 	// inline, or the script at PartsCommandFrom) lists the parts and the
 	// backup command, which contains PartPlaceholder, runs once per changed
@@ -169,11 +162,6 @@ type Target struct {
 // Key identifies the target: "<namespace>/<pod>".
 func (t Target) Key() string {
 	return t.Namespace + "/" + t.Pod
-}
-
-// Sidecar reports whether the target is backed up in ModeSidecar.
-func (t Target) Sidecar() bool {
-	return t.Mode == ModeSidecar
 }
 
 // Precompressed reports whether the command's own output is compressed: the
@@ -482,7 +470,18 @@ func Parse(pod *corev1.Pod, defaultSchedule string) (target Target, ok bool, err
 		}
 	}
 
+	switch mode := strings.ToLower(strings.TrimSpace(ann[Mode])); mode {
+	case "", ModeSidecar:
+	case modeExec:
+		return Target{}, true, fmt.Errorf("annotation %s: %s is no longer supported: the command runs in a pod of its own, with the image in %s; remove the annotation",
+			Mode, modeExec, ExternalImage)
+	default:
+		return Target{}, true, fmt.Errorf("annotation %s: %q must be %s", Mode, ann[Mode], ModeSidecar)
+	}
 	externalImage := strings.TrimSpace(ann[ExternalImage])
+	if externalImage == "" {
+		return Target{}, true, fmt.Errorf("missing required annotation %s: the command runs in a pod of its own, with this image", ExternalImage)
+	}
 
 	parts := false
 	if raw := strings.TrimSpace(ann[Parts]); raw != "" {
@@ -503,29 +502,11 @@ func Parse(pod *corev1.Pod, defaultSchedule string) (target Target, ok bool, err
 			return Target{}, true, fmt.Errorf("missing required annotation %s, %s or %s (%s is true)",
 				PartsCommand, PartsCommandConfigMap, PartsCommandSecret, Parts)
 		}
-		if externalImage == "" {
-			return Target{}, true, fmt.Errorf("missing required annotation %s (%s is true)", ExternalImage, Parts)
-		}
 		// A script's content is only known when the backup runs; the
-		// runner checks it then.
+		// upload container checks it then.
 		if commandFrom.IsZero() && !strings.Contains(command, PartPlaceholder) {
 			return Target{}, true, fmt.Errorf("annotation %s: must contain %s when %s is true", Command, PartPlaceholder, Parts)
 		}
-	}
-
-	mode := strings.ToLower(strings.TrimSpace(ann[Mode]))
-	switch mode {
-	case "", ModeExec:
-		mode = ModeExec
-	case ModeSidecar:
-		if externalImage == "" {
-			return Target{}, true, fmt.Errorf("missing required annotation %s (%s is %s)", ExternalImage, Mode, ModeSidecar)
-		}
-		if parts {
-			return Target{}, true, fmt.Errorf("annotation %s: %s is not supported when %s is true", Mode, ModeSidecar, Parts)
-		}
-	default:
-		return Target{}, true, fmt.Errorf("annotation %s: %q must be %s or %s", Mode, ann[Mode], ModeExec, ModeSidecar)
 	}
 
 	return Target{
@@ -539,7 +520,6 @@ func Parse(pod *corev1.Pod, defaultSchedule string) (target Target, ok bool, err
 		FileExtension:     ext,
 		RetentionKeepLast: keep,
 		ExternalImage:     externalImage,
-		Mode:              mode,
 		Parts:             parts,
 		PartsCommand:      partsCommand,
 		PartsCommandFrom:  partsCommandFrom,
@@ -568,7 +548,7 @@ func cleanFolder(raw string) (string, error) {
 func resolveContainer(pod *corev1.Pod, name string) (string, error) {
 	if name == "" {
 		if len(pod.Spec.Containers) == 0 {
-			return "", fmt.Errorf("pod has no containers, cannot resolve exec target")
+			return "", fmt.Errorf("pod has no containers, cannot resolve the container to back up")
 		}
 		return pod.Spec.Containers[0].Name, nil
 	}

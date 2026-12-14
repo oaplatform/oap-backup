@@ -1,0 +1,91 @@
+# MongoDB backed up every night with mongodump: oap-backup starts a pod with two
+# containers, mongodump (the image below) and the upload to the backup storage.
+# See README.md.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  namespace: db
+spec:
+  serviceName: mongodb-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongodb
+  template:
+    metadata:
+      labels:
+        app: mongodb
+      annotations:
+        oap/backup-container: "mongodb"
+        oap/backup-external-container-image: "mongo:8"
+        # Runs in the new pod, so it connects to MongoDB over the network.
+        oap/backup-command: "mongodump --quiet --host=mongodb-headless.db.svc.cluster.local --port=27017 --archive"
+        oap/backup-schedule: "15 1 * * *"
+        oap/backup-file-folder: "db/mongodb"
+        oap/backup-file-extension: ".archive"
+        oap/backup-compression: "zstd"
+        oap/backup-retention-keep-last: "10"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+        - name: mongodb
+          image: mongo:8
+          # Initiates the replica set on the first start.
+          command:
+            - bash
+            - -ec
+            - |
+              (
+                (
+                  until mongosh --quiet --eval '
+                    try { rs.status(); quit(0); } catch (e) { if (e.codeName !== "NotYetInitialized") quit(1); }
+                    rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb-0.mongodb-headless.db.svc.cluster.local:27017"}]});
+                  ' >/dev/null 2>&1; do
+                    sleep 5
+                  done
+                  echo "replica set rs0 is initiated"
+                ) &
+              )
+              exec mongod --replSet rs0 --bind_ip_all --port 27017 --dbpath /data/db --quiet
+          env:
+            # mongosh writes its settings there; the user 999 has no home.
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: mongo
+              containerPort: 27017
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-headless
+  namespace: db
+spec:
+  clusterIP: None
+  # rs.initiate needs the pod's name to resolve before the pod is ready.
+  publishNotReadyAddresses: true
+  selector:
+    app: mongodb
+  ports:
+    - name: mongo
+      port: 27017

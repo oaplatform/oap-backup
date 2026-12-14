@@ -94,11 +94,8 @@ type Manager struct {
 	MaxConcurrent   int
 	ShutdownTimeout time.Duration
 	Runner          JobRunner
-	// Check, if set, rejects targets whose annotations are valid but that
-	// this service cannot back up as it is configured.
-	Check   func(annotations.Target) error
-	Metrics *metrics.Metrics
-	Logger  *slog.Logger
+	Metrics         *metrics.Metrics
+	Logger          *slog.Logger
 
 	once    sync.Once
 	mu      sync.Mutex
@@ -233,9 +230,6 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 			continue
 		}
 		key := pod.Namespace + "/" + pod.Name
-		if err == nil && m.Check != nil {
-			err = m.Check(t)
-		}
 		if err != nil {
 			invalid++
 			msg := err.Error()

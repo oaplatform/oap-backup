@@ -1,7 +1,7 @@
-# MongoDB replica set member backed up every night with mongodump in sidecar
-# mode: oap-backup starts a pod with two containers, mongodump (the image
+# MongoDB replica set member backed up every night with mongodump: oap-backup
+# starts a pod with two containers, mongodump (the image
 # below) and the upload to the backup storage. The dump goes straight from
-# one to the other, not through the Kubernetes API. Requires --sidecar_image.
+# one to the other, not through the Kubernetes API.
 #
 # --oplog makes the dump consistent at one point in time. It needs a replica
 # set, and an oplog that covers the time the dump takes (a slow backup storage
@@ -25,7 +25,6 @@ spec:
       labels:
         app: mongo
       annotations:
-        oap/backup-mode: "sidecar"
         oap/backup-external-container-image: "mongo:8"
         # Runs in the new pod, so it connects to MongoDB over the network.
         oap/backup-command: "mongodump --host=mongo-0.mongo.db.svc --archive --oplog"

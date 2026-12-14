@@ -1,62 +1,41 @@
-// Package backup runs one backup of an annotated pod: optional helper pod,
-// exec of the backup command, upload to storage, and retention pruning.
+// Package backup runs one backup of an annotated pod: the backup command and
+// the upload of its output, in a pod of their own, and then retention pruning.
 package backup
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"sync"
 	"time"
-
-	corev1 "k8s.io/api/core/v1"
 
 	"oap-backup/internal/annotations"
 	"oap-backup/internal/humanize"
-	"oap-backup/internal/kube"
 	"oap-backup/internal/metrics"
-	"oap-backup/internal/pipeline"
 	"oap-backup/internal/progress"
 	"oap-backup/internal/sidecar"
 	"oap-backup/internal/storage"
 )
 
-// HelperManager creates and deletes helper pods (implemented by kube.Helpers).
-type HelperManager interface {
-	Create(ctx context.Context, namespace, pod, container, image string, env []corev1.EnvVar) (string, error)
-	Delete(ctx context.Context, namespace, name string) error
-}
-
-// ScriptResolver reads a command script from a ConfigMap or Secret
-// (implemented by kube.Scripts).
-type ScriptResolver interface {
-	Resolve(ctx context.Context, namespace string, ref annotations.Ref) (string, error)
-}
-
-// SidecarRunner runs the backup of a target in sidecar mode (implemented by
-// kube.Sidecars): it stores the output of t's command as file name in t's
-// folder. uploaded is called with the number of bytes sent so far.
+// SidecarRunner makes backups, each in a pod that runs the commands and
+// uploads their output (implemented by kube.Sidecars).
 type SidecarRunner interface {
+	// Run stores the output of t's backup command as file name in t's
+	// folder. uploaded is called with the number of bytes sent so far.
 	Run(ctx context.Context, t annotations.Target, name string, log *slog.Logger, uploaded func(total int64)) (sidecar.Result, error)
+	// RunParts makes a partitioned backup of t. stored are the parts on the
+	// storage, handle is called for every event. The result is also valid
+	// with an error.
+	RunParts(ctx context.Context, t annotations.Target, stored []sidecar.StoredPart, log *slog.Logger, handle func(sidecar.Event)) (sidecar.PartsResult, error)
 }
 
-// Runner executes backups. All fields except Metrics and Now are required;
-// Scripts only for targets whose commands are scripts in a ConfigMap or
-// Secret.
+// Runner executes backups. All fields except Metrics and Now are required.
 type Runner struct {
-	Exec    kube.Executor
-	Helpers HelperManager
-	Scripts ScriptResolver
+	Sidecars SidecarRunner
+	// Storage is what the pods upload to; here it is read and pruned.
 	Storage storage.Storage
 	Metrics *metrics.Metrics
 	Logger  *slog.Logger
-
-	// Sidecars runs the backups of targets in sidecar mode; nil if that
-	// mode is not configured.
-	Sidecars SidecarRunner
 
 	Retries       int
 	RetryDelay    time.Duration
@@ -89,7 +68,7 @@ func (r *Runner) now() time.Time {
 }
 
 // Run performs the full pipeline for t: backup (with retries, each attempt
-// in a fresh helper pod when t.ExternalImage is set), then prune. As in the
+// in a new pod), then prune. As in the
 // original DAG, pruning runs even when the backup failed; it only ever keeps
 // the newest RetentionKeepLast files, so older good backups are not lost.
 //
@@ -106,11 +85,8 @@ func (r *Runner) Run(ctx context.Context, t annotations.Target, tracker *progres
 	ctx = progress.NewContext(ctx, tracker)
 
 	attempt := r.attempt
-	switch {
-	case t.Parts:
+	if t.Parts {
 		attempt = r.partsAttempt
-	case t.Sidecar():
-		attempt = r.sidecarAttempt
 	}
 	res, backupErr := r.withRetries(ctx, log, func() (Result, error) {
 		tracker.Reset()
@@ -188,114 +164,15 @@ func (r *Runner) withRetries(ctx context.Context, log *slog.Logger, attempt func
 	return Result{}, err
 }
 
-// attempt runs one backup, in a helper pod if configured, bounded by
-// BackupTimeout. The helper pod is always deleted afterwards.
+// attempt runs one backup, bounded by BackupTimeout: a pod runs the backup
+// command and uploads its output by itself.
 func (r *Runner) attempt(ctx context.Context, t annotations.Target, log *slog.Logger) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.BackupTimeout)
 	defer cancel()
 
-	command, err := r.script(ctx, t, "backup command", t.Command, t.CommandFrom)
-	if err != nil {
-		return Result{}, err
-	}
-
-	execPod, execContainer := t.Pod, t.Container
-	if t.ExternalImage != "" {
-		helper, cleanup, err := r.startHelper(ctx, t, nil, log)
-		if err != nil {
-			return Result{}, err
-		}
-		defer cleanup()
-		execPod, execContainer = helper, kube.HelperContainer
-	}
-
-	return r.backupTo(ctx, t, t.FileFolder, t.FileName(r.now()), command, t.CommandDisplay(), execPod, execContainer, log)
-}
-
-// script returns the text of one of t's commands (what names it in errors):
-// inline as is, or read now from the ConfigMap or Secret that ref points at.
-// Reading it for every attempt means an edited script is used by the next
-// backup, and by a retry. The text of a referenced script must not be
-// logged: it may come from a Secret.
-func (r *Runner) script(ctx context.Context, t annotations.Target, what, inline string, ref annotations.Ref) (string, error) {
-	if ref.IsZero() {
-		return inline, nil
-	}
-	if r.Scripts == nil {
-		return "", fmt.Errorf("%s: reading scripts from a %s is not configured", what, ref.Kind)
-	}
-	text, err := r.Scripts.Resolve(ctx, t.Namespace, ref)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", what, err)
-	}
-	return text, nil
-}
-
-// startHelper creates t's helper pod with env on its container and returns
-// its name and a cleanup func that deletes it. cleanup must always be called;
-// it works even after ctx timed out or was cancelled.
-func (r *Runner) startHelper(ctx context.Context, t annotations.Target, env []corev1.EnvVar, log *slog.Logger) (string, func(), error) {
-	helper, err := r.Helpers.Create(ctx, t.Namespace, t.Pod, t.Container, t.ExternalImage, env)
-	if err != nil {
-		return "", nil, fmt.Errorf("prebackup: %w", err)
-	}
-	log.Info("created helper pod", "helper_pod", helper, "image", t.ExternalImage)
-	cleanup := func() {
-		// Fresh context: clean up even after a timeout or shutdown.
-		delCtx, delCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer delCancel()
-		if err := r.Helpers.Delete(delCtx, t.Namespace, helper); err != nil {
-			log.Error("postbackup: deleting helper pod failed", "helper_pod", helper, "error", err)
-			return
-		}
-		log.Info("deleted helper pod", "helper_pod", helper)
-	}
-	return helper, cleanup, nil
-}
-
-// backupTo execs command in namespace t.Namespace, pod execPod, container
-// execContainer and streams its stdout (compressed with t.Codec, unless t's
-// extension says it already is) to the storage as <dir>/<name>. The file is
-// stored only if the command succeeded and its whole output arrived. display
-// is what the log shows instead of command.
-func (r *Runner) backupTo(ctx context.Context, t annotations.Target, dir, name, command, display, execPod, execContainer string, log *slog.Logger) (Result, error) {
-	log.Info("running backup command", "pod", execPod, "container", execContainer, "command", display,
-		"dir", dir, "file", name)
-
-	tracker := progress.FromContext(ctx)
-	tracker.StartUpload()
-	file := pipeline.File{Dir: dir, Name: name, Codec: t.Codec(), Level: t.CompressionLevel}
-	location, size, err := pipeline.Store(ctx, r.Storage, file, tracker.AddUploaded, func(ctx context.Context, out io.Writer) error {
-		stderr := &lineLogger{log: log, pod: execPod}
-		err := r.execChecked(ctx, t.Namespace, execPod, execContainer, command, out, stderr)
-		stderr.Flush()
-		var exitErr *kube.ExitError
-		switch {
-		case errors.As(err, &exitErr):
-			return fmt.Errorf("backup command exited with code %d", exitErr.Code)
-		case err != nil:
-			return fmt.Errorf("exec backup command: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return Result{}, err
-	}
-	tracker.FileDone(size)
-	return Result{FileName: name, SizeBytes: size, Location: location, Files: 1}, nil
-}
-
-// sidecarAttempt runs one backup in sidecar mode, bounded by BackupTimeout:
-// a pod runs the backup command and uploads its output by itself.
-func (r *Runner) sidecarAttempt(ctx context.Context, t annotations.Target, log *slog.Logger) (Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, r.BackupTimeout)
-	defer cancel()
-	if r.Sidecars == nil {
-		return Result{}, errors.New("sidecar mode is not configured")
-	}
-
 	name := t.FileName(r.now())
-	log.Info("running backup in a sidecar pod", "image", t.ExternalImage, "command", t.CommandDisplay(),
+	// A script is logged only by reference: it may contain secrets.
+	log.Info("running backup command", "image", t.ExternalImage, "command", t.CommandDisplay(),
 		"dir", t.FileFolder, "file", name)
 	tracker := progress.FromContext(ctx)
 	tracker.StartUpload()
@@ -305,51 +182,4 @@ func (r *Runner) sidecarAttempt(ctx context.Context, t annotations.Target, log *
 	}
 	tracker.FileDone(res.SizeBytes)
 	return Result{FileName: name, SizeBytes: res.SizeBytes, Location: res.Location, Files: 1}, nil
-}
-
-// lineLogger logs each line written to it (the backup command's stderr).
-type lineLogger struct {
-	log *slog.Logger
-	pod string
-	// mu: after a cancelled exec its output may still be arriving.
-	mu  sync.Mutex
-	buf []byte
-}
-
-const maxLine = 16 << 10
-
-func (l *lineLogger) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.buf = append(l.buf, p...)
-	for {
-		i := bytes.IndexByte(l.buf, '\n')
-		if i < 0 {
-			if len(l.buf) > maxLine {
-				l.emit(l.buf)
-				l.buf = l.buf[:0]
-			}
-			return len(p), nil
-		}
-		l.emit(l.buf[:i])
-		l.buf = l.buf[i+1:]
-	}
-}
-
-// Flush logs a trailing line without a newline.
-func (l *lineLogger) Flush() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.buf) > 0 {
-		l.emit(l.buf)
-		l.buf = nil
-	}
-}
-
-func (l *lineLogger) emit(line []byte) {
-	line = bytes.TrimRight(line, "\r")
-	if len(line) == 0 {
-		return
-	}
-	l.log.Info("backup command stderr", "pod", l.pod, "line", string(line))
 }

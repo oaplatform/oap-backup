@@ -152,9 +152,7 @@ func renderInProgress(w io.Writer, p InProgress, lines int, now time.Time) {
 	}
 	row("Mode", mode(t))
 	row("Container", t.Container)
-	if t.ExternalImage != "" {
-		row("Helper image", t.ExternalImage)
-	}
+	row("Image", t.ExternalImage)
 	if t.Parts {
 		row("Parts command", oneLine(t.PartsCommandDisplay()))
 	}

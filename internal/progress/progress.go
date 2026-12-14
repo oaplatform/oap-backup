@@ -56,20 +56,9 @@ func (t *Tracker) StartUpload() {
 	t.sent = 0
 }
 
-// AddUploaded records n more bytes of the current file sent to the storage.
-// A store may resend data after an error, so the count can be too high until
-// FileDone corrects it.
-func (t *Tracker) AddUploaded(n int64) {
-	if t == nil {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.sent += n
-}
-
-// SetUploaded records that n bytes of the current file have been sent in
-// total.
+// SetUploaded records that n bytes of the current file have been sent to the
+// storage in total. A store may resend data after an error, so the count can
+// be too high until FileDone corrects it.
 func (t *Tracker) SetUploaded(n int64) {
 	if t == nil {
 		return

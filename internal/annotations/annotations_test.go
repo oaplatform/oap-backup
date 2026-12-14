@@ -23,6 +23,7 @@ func valid() map[string]string {
 		FileFolder:        "postgres",
 		FileExtension:     ".sql",
 		RetentionKeepLast: "7",
+		ExternalImage:     "postgres:17",
 	}
 }
 
@@ -41,7 +42,7 @@ func TestParseDefaults(t *testing.T) {
 	want := Target{
 		Namespace: "db", Pod: "postgres-0", Container: "postgres", Command: "pg_dumpall -U postgres",
 		Schedule: "@daily", FileFolder: "postgres", FileExtension: ".sql", RetentionKeepLast: 7,
-		Compression: None, Mode: ModeExec,
+		Compression: None, ExternalImage: "postgres:17",
 	}
 	if tg != want {
 		t.Fatalf("got %+v\nwant %+v", tg, want)
@@ -55,14 +56,14 @@ func TestParseOptional(t *testing.T) {
 	ann := valid()
 	ann[Schedule] = " CRON_TZ=Europe/Kyiv 30 1 * * * "
 	ann[Container] = "sidecar"
-	ann[ExternalImage] = "postgres:17"
+	ann[ExternalImage] = " postgres:18 "
 	ann[FileFolder] = "/prod/postgres/"
 	tg, _, err := Parse(pod(ann, "postgres", "sidecar"), "@daily")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 	if tg.Schedule != "CRON_TZ=Europe/Kyiv 30 1 * * *" || tg.Container != "sidecar" ||
-		tg.ExternalImage != "postgres:17" || tg.FileFolder != "prod/postgres" {
+		tg.ExternalImage != "postgres:18" || tg.FileFolder != "prod/postgres" {
 		t.Fatalf("unexpected target %+v", tg)
 	}
 }
@@ -192,7 +193,6 @@ func partsAnn() map[string]string {
 	ann[Parts] = "true"
 	ann[PartsCommand] = "/scripts/list-parts.sh"
 	ann[Command] = "pg_dump -t {PART_ID}"
-	ann[ExternalImage] = "postgres:17"
 	return ann
 }
 
@@ -277,28 +277,36 @@ func TestTimestamp(t *testing.T) {
 }
 
 func TestParseMode(t *testing.T) {
-	for raw, want := range map[string]string{"": ModeExec, "exec": ModeExec, " Sidecar ": ModeSidecar} {
-		ann := valid()
-		ann[Mode], ann[ExternalImage] = raw, "mongo:8"
-		tg, _, err := Parse(pod(ann, "main"), "@daily")
-		if err != nil || tg.Mode != want || tg.Sidecar() != (want == ModeSidecar) {
-			t.Errorf("mode %q: got %q, %v; want %q", raw, tg.Mode, err, want)
+	want, _, err := Parse(pod(valid(), "main"), "@daily")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"", "sidecar", " Sidecar "} {
+		for name, ann := range map[string]map[string]string{"single": valid(), "parts": partsAnn()} {
+			ann[Mode] = raw
+			tg, _, err := Parse(pod(ann, "main"), "@daily")
+			if err != nil || (name == "single" && tg != want) {
+				t.Errorf("%s, mode %q: got %+v, %v", name, raw, tg, err)
+			}
 		}
 	}
 
 	noImage := valid()
-	noImage[Mode] = ModeSidecar
-	withParts := partsAnn()
-	withParts[Mode] = ModeSidecar
+	delete(noImage, ExternalImage)
+	blankImage := valid()
+	blankImage[ExternalImage] = " "
+	exec := valid()
+	exec[Mode] = "Exec"
 	unknown := valid()
 	unknown[Mode] = "job"
 	for name, tc := range map[string]struct {
 		ann  map[string]string
 		want string
 	}{
-		"no image": {noImage, ExternalImage},
-		"parts":    {withParts, "not supported when " + Parts},
-		"unknown":  {unknown, `"job" must be exec or sidecar`},
+		"no image":    {noImage, "missing required annotation " + ExternalImage},
+		"blank image": {blankImage, "missing required annotation " + ExternalImage},
+		"exec":        {exec, Mode + ": exec is no longer supported"},
+		"unknown":     {unknown, `"job" must be sidecar`},
 	} {
 		if _, ok, err := Parse(pod(tc.ann, "main"), "@daily"); !ok || err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: ok=%v err=%v, want %q", name, ok, err, tc.want)

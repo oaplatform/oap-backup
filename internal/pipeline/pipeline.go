@@ -1,7 +1,6 @@
 // Package pipeline streams the output of a backup command to the backup
-// storage, compressed on the way and without staging it on disk. It is used
-// by the service (the output comes from pods/exec) and by the upload
-// container of a sidecar pod (the output comes from a named pipe).
+// storage, compressed on the way and without staging it on disk. The upload
+// container of a backup pod uses it; the output comes from a named pipe.
 package pipeline
 
 import (

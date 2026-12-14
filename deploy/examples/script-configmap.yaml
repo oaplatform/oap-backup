@@ -2,13 +2,12 @@
 # instead of pod annotations. Each annotation names the ConfigMap, and the
 # matching -field annotation (required) names the field with the script.
 #
-# oap-backup reads the scripts when a backup starts, so editing the ConfigMap
-# takes effect on the next run. It needs "get" on configmaps (deploy/rbac.yaml).
+# Kubernetes mounts the scripts into the pod of every backup, so editing the
+# ConfigMap takes effect on the next run. oap-backup does not read them.
 #
 # For a script that contains credentials use a Secret the same way:
 #   oap/backup-command-secret: "<secret name>"
 #   oap/backup-command-field: "<field>"
-# That needs "get" on secrets, which deploy/rbac.yaml does not grant by default.
 apiVersion: v1
 kind: ConfigMap
 metadata:

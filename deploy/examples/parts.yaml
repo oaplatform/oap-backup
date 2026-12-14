@@ -3,8 +3,8 @@
 #
 # Storage layout: app/tenants/<part>/backup-<YYYYMMDDHHMMSS>.tar.gz, where the
 # timestamp is the part's modification time reported by the parts command.
-# Partitioned backups always run in a helper pod (image alpine:3.22), which
-# mounts the same volumes at the same paths.
+# The backup runs in a pod of its own (image alpine:3.22), which mounts the
+# same volumes at the same paths.
 #
 # oap/backup-parts-command gets the parts already on the storage in
 # PART_COUNT, PART<X>_ID and PART<X>_MT (timestamp of the newest backup) and

@@ -1,8 +1,9 @@
-// Package sidecar is the upload container of a sidecar pod: the hidden
-// command "oap-backup upload". It reads the output of the backup command,
-// which runs in another container of the pod, from a named pipe and stores
-// it. The service (kube.Sidecars) creates the pod and learns the outcome from
-// this container's log and termination message.
+// Package sidecar is the upload container of a backup pod: the hidden
+// commands "oap-backup upload" and, for partitioned backups, "oap-backup
+// upload-parts". It reads the output of the backup command, which runs in
+// another container of the pod, from a named pipe and stores it. The service
+// (kube.Sidecars) creates the pod and learns the outcome from this
+// container's log and termination message.
 package sidecar
 
 import (
@@ -14,7 +15,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -25,8 +25,19 @@ import (
 	"oap-backup/internal/storage"
 )
 
-// Command is the subcommand of the binary that runs Main.
-const Command = "upload"
+// Subcommands of the binary that run Main.
+const (
+	// Command stores the output of one backup command.
+	Command = "upload"
+	// PartsCommand has the other container list the parts and back up every
+	// changed one; see PartsLoop.
+	PartsCommand = "upload-parts"
+)
+
+// IsCommand reports whether name is a subcommand for Main.
+func IsCommand(name string) bool {
+	return name == Command || name == PartsCommand
+}
 
 // Layout of the volume shared by the containers.
 const (
@@ -39,8 +50,12 @@ const (
 	ExitFile = "exit"
 )
 
-// maxErrorLen keeps the termination message below the limit of 4096 bytes.
-const maxErrorLen = 2000
+const (
+	// maxMessage is the limit of Kubernetes for a termination message.
+	maxMessage = 4096
+	// maxErrorLen limits an error text in it, and in the log.
+	maxErrorLen = 2000
+)
 
 // Result is the outcome of an upload: the container's termination message,
 // as JSON.
@@ -51,11 +66,39 @@ type Result struct {
 	Error string `json:"error,omitempty"`
 }
 
-// Progress is a line of the container's log, as JSON.
-type Progress struct {
-	// UploadedBytes is how much has been sent to the storage so far.
-	UploadedBytes *int64 `json:"uploaded_bytes"`
+// Event is a line of the container's log, as JSON. The log is informational:
+// what counts is the termination message.
+type Event struct {
+	// UploadedBytes is how much of the current file has been sent to the
+	// storage so far.
+	UploadedBytes *int64 `json:"uploaded_bytes,omitempty"`
+
+	// Event is one of the Event* constants, or empty for UploadedBytes.
+	Event string `json:"event,omitempty"`
+	// Part is the part id, except for EventListed.
+	Part string `json:"part,omitempty"`
+	// File is the name of the part's backup file.
+	File      string `json:"file,omitempty"`
+	Location  string `json:"location,omitempty"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	// LastBackup is the timestamp of the newest backup of a part that no
+	// longer exists.
+	LastBackup string `json:"last_backup,omitempty"`
+	Error      string `json:"error,omitempty"`
+	// Numbers of parts, for EventListed.
+	Changed   int `json:"changed,omitempty"`
+	Unchanged int `json:"unchanged,omitempty"`
+	Gone      int `json:"gone,omitempty"`
 }
+
+// Events of a partitioned backup.
+const (
+	EventGone       = "part_gone"
+	EventListed     = "parts_listed"
+	EventPartStart  = "part_start"
+	EventPartDone   = "part_done"
+	EventPartFailed = "part_failed"
+)
 
 // Args renders the command line of the upload of f to the storage of cfg.
 func Args(cfg config.Config, f pipeline.File) []string {
@@ -84,8 +127,8 @@ func parseArgs(args []string, getenv func(string) string) (config.Config, pipeli
 	return cfg, f, loadStorage(&cfg, getenv)
 }
 
-// Main runs the command with args (without Command) and returns the exit
-// code.
+// Main runs the subcommand args[0] with the remaining args and returns the
+// exit code.
 func Main(args []string, getenv func(string) string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -94,12 +137,20 @@ func Main(args []string, getenv func(string) string) int {
 		dir: Dir, stdout: os.Stdout, poll: 200 * time.Millisecond,
 		exitTimeout: 30 * time.Second, report: 2 * time.Second,
 	}
-	res, err := u.run(ctx, args, getenv)
+	var err error
+	var message []byte
+	if args[0] == PartsCommand {
+		var res PartsResult
+		res, err = u.runParts(ctx, args[1:], getenv)
+		message = terminationMessage(err, func(text string) any { res.Error = text; return res })
+	} else {
+		var res Result
+		res, err = u.run(ctx, args[1:], getenv)
+		message = terminationMessage(err, func(text string) any { res.Error = text; return res })
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "upload failed: %v\n", err)
-		res = Result{Error: truncate(err.Error())}
 	}
-	message, _ := json.Marshal(res)
 	if err := os.WriteFile("/dev/termination-log", message, 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "cannot write the termination message: %v\n", err)
 		return 1
@@ -110,9 +161,25 @@ func Main(args []string, getenv func(string) string) int {
 	return 0
 }
 
-func truncate(s string) string {
-	if len(s) > maxErrorLen {
-		return strings.ToValidUTF8(s[:maxErrorLen], "") + "..."
+// terminationMessage renders the result that has the text of err, cut so
+// that Kubernetes keeps the whole message: JSON escapes can make the text a
+// lot longer.
+func terminationMessage(err error, result func(text string) any) []byte {
+	for limit := maxErrorLen; ; limit /= 2 {
+		text := ""
+		if err != nil {
+			text = truncate(err.Error(), limit)
+		}
+		message, _ := json.Marshal(result(text))
+		if len(message) <= maxMessage || limit < 100 {
+			return message
+		}
+	}
+}
+
+func truncate(s string, limit int) string {
+	if len(s) > limit {
+		return strings.ToValidUTF8(s[:limit], "") + "..."
 	}
 	return s
 }
@@ -122,7 +189,9 @@ type uploader struct {
 	stdout io.Writer
 	// store replaces the configured storage (tests).
 	store storage.Storage
-	// poll is how often ExitFile is checked.
+	// start replaces the other container of a partitioned backup (tests).
+	start func(script, what string) (*output, error)
+	// poll is how often an exit file is checked.
 	poll time.Duration
 	// exitTimeout is how long after the end of the output the exit code may
 	// take to appear.
@@ -136,13 +205,28 @@ func (u uploader) run(ctx context.Context, args []string, getenv func(string) st
 	if err != nil {
 		return Result{}, err
 	}
-	store := u.store
-	if store == nil {
-		if store, err = storage.New(cfg); err != nil {
-			return Result{}, err
-		}
+	store, err := u.storage(cfg)
+	if err != nil {
+		return Result{}, err
 	}
+	dump := u.output("backup command", u.dir+"/"+DumpPipe, u.dir+"/"+ExitFile)
+	defer dump.release()
+	location, size, err := u.upload(ctx, store, file, dump)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Location: location, SizeBytes: size}, nil
+}
 
+func (u uploader) storage(cfg config.Config) (storage.Storage, error) {
+	if u.store != nil {
+		return u.store, nil
+	}
+	return storage.New(cfg)
+}
+
+// upload stores the output of dump as file and logs the progress.
+func (u uploader) upload(ctx context.Context, store storage.Storage, file pipeline.File, dump *output) (location string, size int64, err error) {
 	var sent atomic.Int64
 	reportCtx, stopReport := context.WithCancel(ctx)
 	reportDone := make(chan struct{})
@@ -150,13 +234,16 @@ func (u uploader) run(ctx context.Context, args []string, getenv func(string) st
 		defer close(reportDone)
 		u.reportProgress(reportCtx, &sent)
 	}()
-	location, size, err := pipeline.Store(ctx, store, file, func(n int64) { sent.Add(n) }, u.readDump)
+	location, size, err = pipeline.Store(ctx, store, file, func(n int64) { sent.Add(n) }, dump.read)
 	stopReport()
 	<-reportDone
-	if err != nil {
-		return Result{}, err
-	}
-	return Result{Location: location, SizeBytes: size}, nil
+	return location, size, err
+}
+
+// log writes e as a line of the container's log.
+func (u uploader) log(e Event) {
+	line, _ := json.Marshal(e)
+	fmt.Fprintf(u.stdout, "%s\n", line)
 }
 
 func (u uploader) reportProgress(ctx context.Context, sent *atomic.Int64) {
@@ -171,114 +258,7 @@ func (u uploader) reportProgress(ctx context.Context, sent *atomic.Int64) {
 		}
 		if n := sent.Load(); n != last {
 			last = n
-			line, _ := json.Marshal(Progress{UploadedBytes: &n})
-			fmt.Fprintf(u.stdout, "%s\n", line)
+			u.log(Event{UploadedBytes: &n})
 		}
-	}
-}
-
-// readDump copies the backup command's output to out. It returns nil only if
-// the command has exited with 0: the end of the pipe alone also comes when
-// the command is killed.
-func (u uploader) readDump(ctx context.Context, out io.Writer) error {
-	dump, err := u.openDump(ctx)
-	if err != nil {
-		return err
-	}
-	defer dump.Close()
-	stop := context.AfterFunc(ctx, func() { _ = dump.Close() }) // unblocks Read
-	defer stop()
-
-	if _, err := io.Copy(out, dump); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("reading the backup command's output: %w", err)
-	}
-
-	deadline := time.Now().Add(u.exitTimeout)
-	for {
-		code, ok, err := u.exitCode()
-		switch {
-		case err != nil:
-			return err
-		case ok && code == 0:
-			return nil
-		case ok:
-			return exitError(code)
-		case time.Now().After(deadline):
-			return errors.New("the output of the backup command ended, but the command did not report its exit code (was its container killed?)")
-		}
-		if err := sleep(ctx, u.poll); err != nil {
-			return err
-		}
-	}
-}
-
-// openDump opens the pipe, which blocks until the backup command's shell
-// opens it too. If that fails, the shell only reports an exit code.
-func (u uploader) openDump(ctx context.Context) (*os.File, error) {
-	type opened struct {
-		f   *os.File
-		err error
-	}
-	ch := make(chan opened, 1)
-	go func() {
-		f, err := os.Open(u.dir + "/" + DumpPipe)
-		ch <- opened{f, err}
-	}()
-	abandon := func() {
-		go func() {
-			if o := <-ch; o.f != nil {
-				_ = o.f.Close()
-			}
-		}()
-	}
-	for {
-		select {
-		case o := <-ch:
-			return o.f, o.err
-		case <-ctx.Done():
-			abandon()
-			return nil, ctx.Err()
-		case <-time.After(u.poll):
-		}
-		if code, ok, err := u.exitCode(); err != nil {
-			abandon()
-			return nil, err
-		} else if ok && code != 0 {
-			abandon()
-			return nil, exitError(code)
-		}
-	}
-}
-
-// exitCode reads ExitFile; ok is false until the command has ended.
-func (u uploader) exitCode() (code int, ok bool, err error) {
-	raw, err := os.ReadFile(u.dir + "/" + ExitFile)
-	if err != nil {
-		return 0, false, fmt.Errorf("reading the backup command's exit code: %w", err)
-	}
-	line, complete := strings.CutSuffix(string(raw), "\n")
-	if !complete {
-		return 0, false, nil
-	}
-	code, err = strconv.Atoi(strings.TrimSpace(line))
-	if err != nil {
-		return 0, false, fmt.Errorf("the backup command's exit code is %q", line)
-	}
-	return code, true, nil
-}
-
-func exitError(code int) error {
-	return fmt.Errorf("backup command exited with code %d", code)
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
 	}
 }

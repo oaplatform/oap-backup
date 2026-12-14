@@ -1,0 +1,93 @@
+# ClickHouse backed up by day: every daily partition of app.events is one
+# part and is backed up only if it changed since its last backup. The scripts
+# are in list-parts.sh and backup-part.sh; see README.md.
+#
+# The table must be partitioned by day, e.g. PARTITION BY toDate(occurred_at),
+# which makes the partition id YYYYMMDD.
+#
+# The Secret "clickhouse" with the key CLICKHOUSE_PASSWORD must exist.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: db
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+      annotations:
+        oap/backup-parts: "true"
+        oap/backup-parts-command-configmap: "clickhouse-backup-scripts"
+        oap/backup-parts-command-field: "list-parts.sh"
+        oap/backup-command-configmap: "clickhouse-backup-scripts"
+        oap/backup-command-field: "backup-part.sh"
+        # The scripts need sh, tar and clickhouse-client. The new pod gets the
+        # env, volumes and user of this container.
+        oap/backup-container: "clickhouse"
+        oap/backup-external-container-image: "clickhouse/clickhouse-server:26.3"
+        oap/backup-schedule: "30 0 * * *"
+        # One folder per table: db/clickhouse/events/<YYYYMMDD>/backup-*.tar
+        oap/backup-file-folder: "db/clickhouse/events"
+        oap/backup-file-extension: ".tar"
+        # ClickHouse has already compressed the column data.
+        oap/backup-compression: "none"
+        # Per day, not in total.
+        oap/backup-retention-keep-last: "3"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:26.3
+          env:
+            - name: CLICKHOUSE_DB
+              value: app
+            - name: CLICKHOUSE_USER
+              value: app
+          envFrom:
+            - secretRef:
+                name: clickhouse
+          ports:
+            - name: http
+              containerPort: 8123
+            - name: native
+              containerPort: 9000
+          volumeMounts:
+            # The whole directory on one volume: FREEZE makes hard links from
+            # store/ to shadow/.
+            - name: data
+              mountPath: /var/lib/clickhouse
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        # Not ReadWriteOncePod: the backup pod mounts the volume too, on the
+        # same node.
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: db
+spec:
+  clusterIP: None
+  selector:
+    app: clickhouse
+  ports:
+    - name: http
+      port: 8123
+    - name: native
+      port: 9000

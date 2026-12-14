@@ -17,41 +17,24 @@ kind: ClusterRole
 metadata:
   name: oap-backup
 rules:
-  # discover annotated pods; create/delete helper pods
+  # discover annotated pods; create/delete backup pods
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "create", "delete"]
-  # run the backup command (create: SPDY exec, get: WebSocket fallback)
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["get", "create"]
-  # read backup scripts referenced by oap/backup-command-configmap and
-  # oap/backup-parts-command-configmap
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    verbs: ["get"]
-  # explain why a helper pod did not reach Running (e.g. FailedMount);
-  # optional, only used in that error message
-  - apiGroups: [""]
-    resources: ["events"]
-    verbs: ["list"]
-  # oap/backup-mode: sidecar only: pass the storage credentials to the sidecar
-  # pod in a Secret that Kubernetes deletes with the pod. This does not allow
-  # reading or deleting Secrets.
+  # pass the storage credentials to the backup pod in a Secret that Kubernetes
+  # deletes with the pod. This does not allow reading or deleting Secrets.
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create"]
-  # oap/backup-mode: sidecar only: log and progress of the backup (optional)
+  # log and progress of the backup (optional)
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
-  # Scripts in Secrets (oap/backup-command-secret, oap/backup-parts-command-secret)
-  # are NOT enabled here: in a ClusterRole this rule lets oap-backup read every
-  # Secret in the cluster. Uncomment it only if that is acceptable. Otherwise
-  # grant access to the specific Secrets with the Role at the end of this file.
-  # - apiGroups: [""]
-  #   resources: ["secrets"]
-  #   verbs: ["get"]
+  # explain why a backup pod did not start (e.g. FailedMount); optional, only
+  # used in that error message
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -65,32 +48,3 @@ subjects:
   - kind: ServiceAccount
     name: oap-backup
     namespace: oap-backup
----
-# Optional: let oap-backup read only specific script Secrets. Create one such
-# Role and RoleBinding in every namespace that keeps backup scripts in a
-# Secret, and list those Secrets in resourceNames.
-#
-# apiVersion: rbac.authorization.k8s.io/v1
-# kind: Role
-# metadata:
-#   name: oap-backup-script-secrets
-#   namespace: db
-# rules:
-#   - apiGroups: [""]
-#     resources: ["secrets"]
-#     resourceNames: ["pg-backup-scripts"]
-#     verbs: ["get"]
-# ---
-# apiVersion: rbac.authorization.k8s.io/v1
-# kind: RoleBinding
-# metadata:
-#   name: oap-backup-script-secrets
-#   namespace: db
-# roleRef:
-#   apiGroup: rbac.authorization.k8s.io
-#   kind: Role
-#   name: oap-backup-script-secrets
-# subjects:
-#   - kind: ServiceAccount
-#     name: oap-backup
-#     namespace: oap-backup

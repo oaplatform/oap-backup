@@ -1,0 +1,15 @@
+# kubectl apply -k deploy/examples/clickhouse
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: db
+resources:
+  - clickhouse.yaml
+configMapGenerator:
+  - name: clickhouse-backup-scripts
+    files:
+      - list-parts.sh
+      - backup-part.sh
+generatorOptions:
+  # The annotations refer to the ConfigMap by this name. Every backup pod
+  # mounts the scripts anew, so nothing has to restart when they change.
+  disableNameSuffixHash: true

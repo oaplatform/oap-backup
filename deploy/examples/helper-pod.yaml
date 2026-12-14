@@ -1,6 +1,6 @@
-# An application whose image has no archiving tools. The backup runs in a
-# helper pod (image alpine:3.22) on the same node, with the same volumes
-# mounted at the same paths. tar already produces gzip, so the extension
+# Files of an application. The backup runs in a pod of its own (image
+# alpine:3.22) on the same node, with the same volumes mounted at the same
+# paths, so the application's image needs no archiving tools. tar already produces gzip, so the extension
 # ends in .gz and oap-backup does not compress it again.
 # Schedule: every day at 03:15 Kyiv time; keep 14 backups.
 apiVersion: apps/v1

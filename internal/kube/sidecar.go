@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,9 @@ const (
 	scriptVolume = "oap-backup-script"
 	scriptDir    = "/oap-backup-script"
 	scriptFile   = "script"
+	// The parts command of a partitioned backup, if it is a script.
+	partsScriptVolume = "oap-backup-parts-script"
+	partsScriptDir    = "/oap-backup-parts-script"
 
 	// sidecarUser runs oap-backup's own containers: the user of its image.
 	sidecarUser = 65532
@@ -42,49 +46,108 @@ const (
 )
 
 // Scripts of a sidecar pod. $1 is the backup command, or the path of its
-// script.
+// script. For a partitioned backup see sidecar.PartsLoop.
 const (
 	prepareScript = "mkfifo -m 666 " + sidecar.Dir + "/" + sidecar.DumpPipe +
 		" && : >" + sidecar.Dir + "/" + sidecar.ExitFile + " && chmod 666 " + sidecar.Dir + "/" + sidecar.ExitFile
 
+	preparePartsScript = "mkfifo -m 666 " + sidecar.Dir + "/" + sidecar.NextPipe
+
 	dumpInline = `sh -c "$1"` + dumpRest
-	dumpScript = `sh "$1"` + dumpRest
+	// An empty script would be an empty backup.
+	dumpScript = `{ if [ -s "$1" ]; then sh "$1"; else echo "the script of the backup command is empty" >&2; false; fi; }` + dumpRest
 	dumpRest   = " </dev/null >" + sidecar.Dir + "/" + sidecar.DumpPipe + `
 rc=$?
 echo "$rc" >` + sidecar.Dir + "/" + sidecar.ExitFile + `
 exit "$rc"`
 )
 
-// Sidecars runs backups in sidecar mode: in a pod like a helper pod, with a
-// second container that uploads the output of the backup command. The dump
-// does not pass through the Kubernetes API or this process.
+// Sidecars runs backups: each in a helper pod with a second container that
+// uploads the output of the backup command. The dump does not pass through
+// the Kubernetes API or this process.
 type Sidecars struct {
 	Helpers *Helpers
-	// Image is the oap-backup image; empty disables sidecar mode.
-	Image string
-	// Config provides the storage configuration and BackupTimeout.
+	// Config provides the storage configuration, SidecarImage and
+	// BackupTimeout.
 	Config config.Config
-}
-
-// Check reports why t cannot be backed up with this configuration, or nil.
-func (s *Sidecars) Check(t annotations.Target) error {
-	switch {
-	case !t.Sidecar():
-		return nil
-	case s.Image == "":
-		return fmt.Errorf("annotation %s: %s requires the oap-backup flag --sidecar_image", annotations.Mode, annotations.ModeSidecar)
-	case s.Config.Storage == config.StorageS3 && (s.Config.S3.AccessKey == "" || s.Config.S3.SecretKey == ""):
-		return fmt.Errorf("annotation %s: %s requires $%s and $%s: the pod has no access to oap-backup's IAM role",
-			annotations.Mode, annotations.ModeSidecar, config.EnvS3AccessKey, config.EnvS3SecretKey)
-	}
-	return nil
 }
 
 // build returns the pod that backs up t, whose source pod is src, as file
 // name. secret names the Secret with the storage credentials; empty if there
 // are none.
 func (s *Sidecars) build(src *corev1.Pod, t annotations.Target, name, secret string) (*corev1.Pod, error) {
-	pod, err := BuildHelperPod(src, t.Container, t.ExternalImage, nil)
+	pod, err := s.buildBase(src, t, secret, nil, prepareScript, sidecar.Args(s.Config, pipeline.File{
+		Dir: t.FileFolder, Name: name, Codec: t.Codec(), Level: t.CompressionLevel,
+	}))
+	if err != nil {
+		return nil, err
+	}
+	dump := &pod.Spec.Containers[0]
+	script, arg := dumpInline, t.Command
+	if !t.CommandFrom.IsZero() {
+		// Mounted, so that the script does not show up in the pod spec.
+		script, arg = dumpScript, mountScript(pod, dump, t.CommandFrom, scriptVolume, scriptDir)
+	}
+	dump.Command = literal("sh", "-c", script, "oap-backup", arg)
+
+	// Run deletes the pod in time; the deadline is for the case that
+	// oap-backup is gone and does not come back.
+	deadline := int64((s.Config.BackupTimeout + time.Minute) / time.Second)
+	pod.Spec.ActiveDeadlineSeconds = &deadline
+	return pod, nil
+}
+
+// buildParts returns the pod for a partitioned backup of t. stored are the
+// parts on the storage; env describes them to the parts command.
+//
+// The upload container is in charge: it gets both commands and has the other
+// container run them. It also keeps to BackupTimeout. The pod has no deadline,
+// since nobody knows how many parts there are.
+func (s *Sidecars) buildParts(src *corev1.Pod, t annotations.Target, stored []sidecar.StoredPart, secret string) (*corev1.Pod, error) {
+	job := sidecar.PartsJob{
+		Dir: t.FileFolder, Suffix: t.Suffix(), Codec: t.Codec(), Level: t.CompressionLevel, Timeout: s.Config.BackupTimeout,
+		PartsCommand: sidecar.Script{Text: t.PartsCommand}, Command: sidecar.Script{Text: t.Command}, Stored: stored,
+	}
+	if !t.PartsCommandFrom.IsZero() {
+		job.PartsCommand = sidecar.Script{File: partsScriptDir + "/" + scriptFile}
+	}
+	if !t.CommandFrom.IsZero() {
+		job.Command = sidecar.Script{File: scriptDir + "/" + scriptFile}
+	}
+	pod, err := s.buildBase(src, t, secret, partsEnv(stored), preparePartsScript, sidecar.PartsArgs(s.Config, job))
+	if err != nil {
+		return nil, err
+	}
+	pod.Spec.Containers[0].Command = literal("sh", "-c", sidecar.PartsLoop)
+	upload := &pod.Spec.Containers[1]
+	if !t.PartsCommandFrom.IsZero() {
+		mountScript(pod, upload, t.PartsCommandFrom, partsScriptVolume, partsScriptDir)
+	}
+	if !t.CommandFrom.IsZero() {
+		mountScript(pod, upload, t.CommandFrom, scriptVolume, scriptDir)
+	}
+	return pod, nil
+}
+
+// partsEnv describes the stored parts to the parts command:
+// PART_COUNT, and PART<X>_ID / PART<X>_MT for X in [0, PART_COUNT).
+func partsEnv(stored []sidecar.StoredPart) []corev1.EnvVar {
+	env := []corev1.EnvVar{{Name: "PART_COUNT", Value: strconv.Itoa(len(stored))}}
+	for i, p := range stored {
+		prefix := "PART" + strconv.Itoa(i)
+		env = append(env,
+			corev1.EnvVar{Name: prefix + "_ID", Value: p.ID},
+			corev1.EnvVar{Name: prefix + "_MT", Value: p.MT},
+		)
+	}
+	return env
+}
+
+// buildBase returns a helper pod for t with the upload container, which runs
+// args, as the second one. The first one still needs a command; env is added
+// to its environment. prepare runs before both.
+func (s *Sidecars) buildBase(src *corev1.Pod, t annotations.Target, secret string, env []corev1.EnvVar, prepare string, args []string) (*corev1.Pod, error) {
+	pod, err := BuildHelperPod(src, t.Container, t.ExternalImage, env)
 	if err != nil {
 		return nil, err
 	}
@@ -92,17 +155,7 @@ func (s *Sidecars) build(src *corev1.Pod, t annotations.Target, name, secret str
 	pod.Spec.Volumes = append(pod.Spec.Volumes, corev1.Volume{
 		Name: pipeVolume, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}},
 	})
-
-	dump := &pod.Spec.Containers[0]
-	script, arg := dumpInline, t.Command
-	if !t.CommandFrom.IsZero() {
-		// Mounted, so that the script does not show up in the pod spec.
-		script, arg = dumpScript, scriptDir+"/"+scriptFile
-		pod.Spec.Volumes = append(pod.Spec.Volumes, scriptSource(t.CommandFrom))
-		dump.VolumeMounts = append(dump.VolumeMounts, corev1.VolumeMount{Name: scriptVolume, MountPath: scriptDir, ReadOnly: true})
-	}
-	dump.Command = literal("sh", "-c", script, "oap-backup", arg)
-	dump.VolumeMounts = append(dump.VolumeMounts, pipeMount)
+	pod.Spec.Containers[0].VolumeMounts = append(pod.Spec.Containers[0].VolumeMounts, pipeMount)
 
 	user, yes, no := int64(sidecarUser), true, false
 	security := &corev1.SecurityContext{
@@ -110,12 +163,10 @@ func (s *Sidecars) build(src *corev1.Pod, t annotations.Target, name, secret str
 		Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 	}
 	upload := corev1.Container{
-		Name:    UploadContainer,
-		Image:   s.Image,
-		Command: []string{"/oap-backup"},
-		Args: literal(sidecar.Args(s.Config, pipeline.File{
-			Dir: t.FileFolder, Name: name, Codec: t.Codec(), Level: t.CompressionLevel,
-		})...),
+		Name:            UploadContainer,
+		Image:           s.Config.SidecarImage,
+		Command:         []string{"/oap-backup"},
+		Args:            literal(args...),
 		VolumeMounts:    []corev1.VolumeMount{pipeMount},
 		SecurityContext: security,
 	}
@@ -126,15 +177,11 @@ func (s *Sidecars) build(src *corev1.Pod, t annotations.Target, name, secret str
 	}
 	pod.Spec.Containers = append(pod.Spec.Containers, upload)
 	pod.Spec.InitContainers = []corev1.Container{{
-		Name: prepareInit, Image: s.Image, Command: []string{"sh", "-c", prepareScript},
+		Name: prepareInit, Image: s.Config.SidecarImage, Command: []string{"sh", "-c", prepare},
 		VolumeMounts: []corev1.VolumeMount{pipeMount}, SecurityContext: security.DeepCopy(),
 	}}
-
-	// Run deletes the pod in time; the deadline is for the case that
-	// oap-backup is gone and does not come back.
-	grace, deadline := int64(sidecarGrace), int64((s.Config.BackupTimeout+time.Minute)/time.Second)
+	grace := int64(sidecarGrace)
 	pod.Spec.TerminationGracePeriodSeconds = &grace
-	pod.Spec.ActiveDeadlineSeconds = &deadline
 	return pod, nil
 }
 
@@ -148,10 +195,11 @@ func literal(args ...string) []string {
 	return out
 }
 
-// scriptSource is the volume with the script that ref points at.
-func scriptSource(ref annotations.Ref) corev1.Volume {
+// mountScript mounts the script that ref points at into container c of pod,
+// as volume name below dir, and returns its path.
+func mountScript(pod *corev1.Pod, c *corev1.Container, ref annotations.Ref, name, dir string) string {
 	items := []corev1.KeyToPath{{Key: ref.Field, Path: scriptFile}}
-	v := corev1.Volume{Name: scriptVolume}
+	v := corev1.Volume{Name: name}
 	if ref.Kind == annotations.RefSecret {
 		v.Secret = &corev1.SecretVolumeSource{SecretName: ref.Name, Items: items}
 	} else {
@@ -159,22 +207,58 @@ func scriptSource(ref annotations.Ref) corev1.Volume {
 			LocalObjectReference: corev1.LocalObjectReference{Name: ref.Name}, Items: items,
 		}
 	}
-	return v
+	pod.Spec.Volumes = append(pod.Spec.Volumes, v)
+	c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: dir, ReadOnly: true})
+	return dir + "/" + scriptFile
 }
 
 // Run backs up t as file name in its folder and waits for the result. The
-// pod, and with it the Secret with the storage credentials, is always
-// deleted; if the upload is still running then, it removes what it has sent.
-// The output of the backup command's stderr goes to log, and uploaded is
-// called with the number of bytes sent so far.
+// output of the backup command's stderr goes to log, and uploaded is called
+// with the number of bytes sent so far.
 func (s *Sidecars) Run(ctx context.Context, t annotations.Target, name string, log *slog.Logger, uploaded func(total int64)) (sidecar.Result, error) {
-	if err := s.Check(t); err != nil {
+	ended, err := s.run(ctx, t, log,
+		func(src *corev1.Pod, secret string) (*corev1.Pod, error) { return s.build(src, t, name, secret) },
+		func(e sidecar.Event) {
+			if e.UploadedBytes != nil {
+				uploaded(*e.UploadedBytes)
+			}
+		})
+	if err != nil {
 		return sidecar.Result{}, err
 	}
+	var res sidecar.Result
+	if err := ended.result(&res, &res.Error); err != nil {
+		return sidecar.Result{}, err
+	}
+	return res, nil
+}
+
+// RunParts makes a partitioned backup of t and waits for the result, which
+// is also valid with an error: it then says what was done. stored are the
+// parts on the storage. The output of the commands' stderr goes to log, and
+// handle is called for every event.
+func (s *Sidecars) RunParts(ctx context.Context, t annotations.Target, stored []sidecar.StoredPart, log *slog.Logger, handle func(sidecar.Event)) (sidecar.PartsResult, error) {
+	ended, err := s.run(ctx, t, log,
+		func(src *corev1.Pod, secret string) (*corev1.Pod, error) { return s.buildParts(src, t, stored, secret) },
+		handle)
+	if err != nil {
+		return sidecar.PartsResult{}, err
+	}
+	var res sidecar.PartsResult
+	err = ended.result(&res, &res.Error)
+	return res, err
+}
+
+// run creates the pod that build returns for t's source pod and the name of
+// the Secret with the storage credentials, and waits until its upload
+// container has ended. The pod, and with it the Secret, is always deleted; if
+// an upload is still running then, it removes what it has sent.
+func (s *Sidecars) run(ctx context.Context, t annotations.Target, log *slog.Logger,
+	build func(src *corev1.Pod, secret string) (*corev1.Pod, error), handle func(sidecar.Event)) (endedPod, error) {
 	h := s.Helpers
 	src, err := h.Client.CoreV1().Pods(t.Namespace).Get(ctx, t.Pod, metav1.GetOptions{})
 	if err != nil {
-		return sidecar.Result{}, fmt.Errorf("reading source pod: %w", err)
+		return endedPod{}, fmt.Errorf("reading source pod: %w", err)
 	}
 	credentials := s.Config.StorageSecrets()
 	secret := ""
@@ -183,16 +267,16 @@ func (s *Sidecars) Run(ctx context.Context, t annotations.Target, name string, l
 		// one may not have been garbage collected yet.
 		secret = strings.TrimRight(truncateName(HelperPodName(t.Pod), 240), "-.") + "-" + rand.String(8)
 	}
-	manifest, err := s.build(src, t, name, secret)
+	manifest, err := build(src, secret)
 	if err != nil {
-		return sidecar.Result{}, err
+		return endedPod{}, err
 	}
 	if err := h.deleteAndWait(ctx, t.Namespace, manifest.Name); err != nil {
-		return sidecar.Result{}, fmt.Errorf("removing stale helper pod %s: %w", manifest.Name, err)
+		return endedPod{}, fmt.Errorf("removing stale helper pod %s: %w", manifest.Name, err)
 	}
 	pod, err := h.Client.CoreV1().Pods(t.Namespace).Create(ctx, manifest, metav1.CreateOptions{})
 	if err != nil {
-		return sidecar.Result{}, fmt.Errorf("creating sidecar pod %s: %w", manifest.Name, err)
+		return endedPod{}, fmt.Errorf("creating sidecar pod %s: %w", manifest.Name, err)
 	}
 	log.Info("created sidecar pod", "helper_pod", pod.Name, "image", t.ExternalImage)
 	defer func() {
@@ -211,11 +295,11 @@ func (s *Sidecars) Run(ctx context.Context, t annotations.Target, name string, l
 		// with the pod, so oap-backup needs no permission to read or delete
 		// Secrets. The upload container starts once the Secret exists.
 		if err := s.createSecret(ctx, pod, secret, credentials); err != nil {
-			return sidecar.Result{}, err
+			return endedPod{}, err
 		}
 	}
 	if err := h.waitStarted(ctx, pod); err != nil {
-		return sidecar.Result{}, err
+		return endedPod{}, err
 	}
 
 	logCtx, stopLogs := context.WithCancel(ctx)
@@ -231,28 +315,28 @@ func (s *Sidecars) Run(ctx context.Context, t annotations.Target, name string, l
 	go func() {
 		defer logs.Done()
 		s.follow(logCtx, pod, UploadContainer, log, func(line string) {
-			var p sidecar.Progress
-			if json.Unmarshal([]byte(line), &p) == nil && p.UploadedBytes != nil {
-				uploaded(*p.UploadedBytes)
+			var e sidecar.Event
+			if json.Unmarshal([]byte(line), &e) == nil && (e.UploadedBytes != nil || e.Event != "") {
+				handle(e)
 				return
 			}
 			log.Info("upload container log", "pod", pod.Name, "line", line)
 		})
 	}()
 
-	res, err := s.waitUploaded(ctx, pod)
+	ended, err := s.waitUploaded(ctx, pod)
 	// The containers have ended, so their logs end too.
-	ended := make(chan struct{})
+	logsEnded := make(chan struct{})
 	go func() {
 		logs.Wait()
-		close(ended)
+		close(logsEnded)
 	}()
 	select {
-	case <-ended:
+	case <-logsEnded:
 	case <-ctx.Done():
 	case <-time.After(5 * time.Second):
 	}
-	return res, err
+	return ended, err
 }
 
 func truncateName(name string, n int) string {
@@ -359,21 +443,21 @@ func (h *Helpers) watchPod(ctx context.Context, pod *corev1.Pod, timeout time.Du
 // report that the backup command's container has failed.
 const dumpFailedGrace = time.Minute
 
-// waitUploaded waits until the upload container has ended and returns its
-// result.
-func (s *Sidecars) waitUploaded(ctx context.Context, pod *corev1.Pod) (sidecar.Result, error) {
-	var res sidecar.Result
+// endedPod is a pod whose upload container has ended. dump is the state of
+// the other container, nil if it is still running.
+type endedPod struct {
+	upload, dump *corev1.ContainerStateTerminated
+}
+
+// waitUploaded waits until the upload container has ended.
+func (s *Sidecars) waitUploaded(ctx context.Context, pod *corev1.Pod) (endedPod, error) {
+	var ended endedPod
 	var dumpFailed time.Time
 	err := s.Helpers.watchPod(ctx, pod, 0, func(p *corev1.Pod) (bool, error) {
 		dump, upload := terminated(p, HelperContainer), terminated(p, UploadContainer)
 		if upload != nil {
-			var err error
-			res, err = uploadResult(upload)
-			if err != nil && dump != nil && dump.ExitCode != 0 && dump.Reason != "Error" {
-				// E.g. OOMKilled: the upload container cannot know.
-				err = fmt.Errorf("%w; container %s: %s", err, HelperContainer, terminatedText(dump))
-			}
-			return true, err
+			ended = endedPod{upload: upload, dump: dump}
+			return true, nil
 		}
 		if dump != nil && dump.ExitCode != 0 {
 			if dumpFailed.IsZero() {
@@ -387,15 +471,36 @@ func (s *Sidecars) waitUploaded(ctx context.Context, pod *corev1.Pod) (sidecar.R
 			// E.g. evicted: the containers may have no status at all.
 			return false, fmt.Errorf("sidecar pod %s failed: %s", p.Name, reasonText(p.Status.Reason, p.Status.Message))
 		}
+		if p.DeletionTimestamp != nil {
+			// E.g. its node is gone: the containers will never report
+			// that they have ended.
+			return false, fmt.Errorf("sidecar pod %s is being deleted", p.Name)
+		}
 		return false, nil
 	})
-	if err != nil {
-		if ctx.Err() != nil {
-			err = fmt.Errorf("the backup in sidecar pod %s did not finish: %w", pod.Name, err)
-		}
-		return sidecar.Result{}, err
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("the backup in sidecar pod %s did not finish: %w", pod.Name, err)
 	}
-	return res, nil
+	return ended, err
+}
+
+// result reads the termination message of the upload container into res.
+// errText points at the error text in it, which is returned as an error.
+func (e endedPod) result(res any, errText *string) error {
+	var err error
+	switch jsonErr := json.Unmarshal([]byte(e.upload.Message), res); {
+	case jsonErr != nil:
+		err = fmt.Errorf("container %s ended without a result: %s", UploadContainer, terminatedText(e.upload))
+	case *errText != "":
+		err = errors.New(*errText)
+	case e.upload.ExitCode != 0:
+		err = fmt.Errorf("container %s: %s", UploadContainer, terminatedText(e.upload))
+	}
+	if err != nil && e.dump != nil && e.dump.ExitCode != 0 && e.dump.Reason != "Error" {
+		// E.g. OOMKilled: the upload container cannot know.
+		err = fmt.Errorf("%w; container %s: %s", err, HelperContainer, terminatedText(e.dump))
+	}
+	return err
 }
 
 func terminated(p *corev1.Pod, container string) *corev1.ContainerStateTerminated {
@@ -409,21 +514,6 @@ func terminated(p *corev1.Pod, container string) *corev1.ContainerStateTerminate
 
 func terminatedText(t *corev1.ContainerStateTerminated) string {
 	return reasonText(fmt.Sprintf("%s (exit code %d)", t.Reason, t.ExitCode), t.Message)
-}
-
-// uploadResult reads the termination message of the upload container.
-func uploadResult(t *corev1.ContainerStateTerminated) (sidecar.Result, error) {
-	var res sidecar.Result
-	if err := json.Unmarshal([]byte(t.Message), &res); err != nil {
-		return sidecar.Result{}, fmt.Errorf("container %s ended without a result: %s", UploadContainer, terminatedText(t))
-	}
-	switch {
-	case res.Error != "":
-		return sidecar.Result{}, errors.New(res.Error)
-	case t.ExitCode != 0:
-		return sidecar.Result{}, fmt.Errorf("container %s: %s", UploadContainer, terminatedText(t))
-	}
-	return res, nil
 }
 
 // maxLogLine is where longer lines of a container's log are split.

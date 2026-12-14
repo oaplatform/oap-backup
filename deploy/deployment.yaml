@@ -49,9 +49,10 @@ spec:
             - --timezone=UTC
             - --max_concurrent=2
             - --shutdown_timeout=45s
-            # Enables oap/backup-mode: sidecar. Use the same image as above; it
-            # must be pullable in the namespaces of the backed-up pods.
-            # - --sidecar_image=oap-backup:latest
+            # Required: uploads the backups, in the backup pods. Use the same
+            # image as above; it must be pullable in the namespaces of the
+            # backed-up pods.
+            - --sidecar_image=oap-backup:latest
           envFrom:
             - secretRef:
                 name: oap-backup-storage
@@ -71,10 +72,9 @@ spec:
             requests:
               cpu: 50m
               memory: 64Mi
-            # With S3, every running backup keeps one --s3_part_size (64 MiB)
-            # in memory, on top of the compressor's buffers.
+            # The data of the backups does not pass through this pod.
             limits:
-              memory: 512Mi
+              memory: 256Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

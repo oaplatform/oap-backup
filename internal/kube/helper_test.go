@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestBuildHelperPod(t *testing.T) {
 		t.Errorf("restartPolicy=%s automount=%v", p.Spec.RestartPolicy, *p.Spec.AutomountServiceAccountToken)
 	}
 	c := p.Spec.Containers[0]
-	if c.Name != HelperContainer || c.Image != "mongo:8" || strings.Join(c.Command, " ") != "sleep infinity" {
+	if c.Name != HelperContainer || c.Image != "mongo:8" || len(c.Command) != 0 {
 		t.Errorf("unexpected container: %+v", c)
 	}
 	if len(c.VolumeMounts) != 2 || c.VolumeMounts[0].MountPath != "/data/db" || c.VolumeMounts[1].MountPath != "/scratch" {
@@ -114,60 +115,34 @@ func TestBuildHelperPod(t *testing.T) {
 	}
 }
 
-func TestHelpersCreateDeleteCleanup(t *testing.T) {
-	src := sourcePod()
-	stale := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "other", Name: "x-backup-helper",
-		Labels: map[string]string{ManagedByLabel: ManagedByValue}}}
-	client := fake.NewClientset(src, stale)
-	// The fake API never runs pods; mark helpers Running on create.
-	client.PrependReactor("create", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		p := a.(k8stesting.CreateAction).GetObject().(*corev1.Pod)
-		p.Status.Phase = corev1.PodRunning
-		return false, nil, nil
-	})
+func TestCleanupOrphans(t *testing.T) {
+	helper := func(ns string, containers ...string) *corev1.Pod {
+		p := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "x-backup-helper",
+			Labels: map[string]string{ManagedByLabel: ManagedByValue}}}
+		for _, c := range containers {
+			p.Spec.Containers = append(p.Spec.Containers, corev1.Container{Name: c})
+		}
+		return p
+	}
+	client := fake.NewClientset(sourcePod(), helper("a", HelperContainer, UploadContainer), helper("b", HelperContainer))
 	h := &Helpers{Client: client, Timeout: 5 * time.Second, PollInterval: 10 * time.Millisecond}
 	ctx := context.Background()
 
-	name, err := h.Create(ctx, "db", "mongo-0", "mongo", "mongo:8", nil)
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	if name != "mongo-0-backup-helper" {
-		t.Errorf("name = %q", name)
-	}
-	// Creating again replaces the existing helper.
-	if _, err := h.Create(ctx, "db", "mongo-0", "mongo", "mongo:8", nil); err != nil {
-		t.Fatalf("second Create: %v", err)
-	}
-
 	deleted, err := h.CleanupOrphans(ctx, "")
-	if err != nil {
-		t.Fatalf("CleanupOrphans: %v", err)
+	if err != nil || len(deleted) != 2 {
+		t.Fatalf("CleanupOrphans = %v, %v; want both helpers", deleted, err)
 	}
-	if len(deleted) != 2 {
-		t.Errorf("deleted = %v, want both helpers", deleted)
+	// Only an upload gets the time to clean up after itself.
+	for _, a := range client.Actions() {
+		if d, ok := a.(k8stesting.DeleteActionImpl); ok && (d.DeleteOptions.GracePeriodSeconds == nil) != (d.Namespace == "a") {
+			t.Errorf("namespace %s: grace period %v", d.Namespace, d.DeleteOptions.GracePeriodSeconds)
+		}
 	}
-	if err := h.Delete(ctx, "db", name); err != nil {
+	if err := h.Delete(ctx, "a", "x-backup-helper"); err != nil {
 		t.Errorf("Delete of missing pod: %v", err)
 	}
 	if _, err := client.CoreV1().Pods("db").Get(ctx, "mongo-0", metav1.GetOptions{}); err != nil {
 		t.Errorf("source pod must survive cleanup: %v", err)
-	}
-}
-
-func TestHelpersCreateFailedPod(t *testing.T) {
-	client := fake.NewClientset(sourcePod())
-	client.PrependReactor("create", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		a.(k8stesting.CreateAction).GetObject().(*corev1.Pod).Status.Phase = corev1.PodFailed
-		return false, nil, nil
-	})
-	h := &Helpers{Client: client, Timeout: time.Second, PollInterval: 10 * time.Millisecond}
-	_, err := h.Create(context.Background(), "db", "mongo-0", "mongo", "bad:image", nil)
-	if err == nil || !strings.Contains(err.Error(), `last phase="Failed"`) {
-		t.Fatalf("want error for failed helper pod with its phase, got %v", err)
-	}
-	if _, err := client.CoreV1().Pods("db").Get(context.Background(), "mongo-0-backup-helper", metav1.GetOptions{}); err == nil {
-		t.Error("failed helper pod must be deleted")
 	}
 }
 
@@ -181,9 +156,9 @@ func helperEvent(name, uid, reason, message string, at time.Time) *corev1.Event 
 	}
 }
 
-// A helper that stays Pending reports why: scheduling condition, container
-// waiting state and the newest Warning event of this helper.
-func TestHelpersCreatePendingReason(t *testing.T) {
+// A pod that does not start reports why: scheduling condition, container
+// waiting state and the newest Warning event of this pod.
+func TestNotStartedReason(t *testing.T) {
 	now := time.Now()
 	const mountMsg = `MountVolume.SetUp failed for volume "initdb" : configmap "clickhouse-initdb" not found`
 	cases := []struct {
@@ -209,6 +184,10 @@ func TestHelpersCreatePendingReason(t *testing.T) {
 		status: corev1.PodStatus{Phase: corev1.PodPending, Conditions: []corev1.PodCondition{{
 			Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: "Unschedulable", Message: "0/1 nodes are available"}}},
 		want: []string{"Unschedulable: 0/1 nodes are available"},
+	}, {
+		name:   "failed at once",
+		status: corev1.PodStatus{Phase: corev1.PodFailed},
+		want:   []string{`last phase="Failed"`, "the pod failed"},
 	}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,8 +207,9 @@ func TestHelpersCreatePendingReason(t *testing.T) {
 					return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "events"}, "", errors.New("no RBAC"))
 				})
 			}
-			h := &Helpers{Client: client, Timeout: 50 * time.Millisecond, PollInterval: 10 * time.Millisecond}
-			_, err := h.Create(context.Background(), "db", "mongo-0", "mongo", "mongo:8", nil)
+			side := newSidecars(client)
+			side.Helpers.Timeout = 50 * time.Millisecond
+			_, err := side.Run(context.Background(), sidecarTarget(), "n", slog.New(slog.DiscardHandler), func(int64) {})
 			if err == nil {
 				t.Fatal("want error for pending helper pod")
 			}

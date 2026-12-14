@@ -14,7 +14,7 @@ func env(m map[string]string) func(string) string {
 }
 
 func TestLoadFTPDefaults(t *testing.T) {
-	cfg, err := Load([]string{"--ftp_addr=ftp:21", "--ftp_user=backup"}, env(map[string]string{EnvFTPPassword: "secret"}))
+	cfg, err := Load([]string{"--sidecar_image= oap-backup:1 ", "--ftp_addr=ftp:21", "--ftp_user=backup"}, env(map[string]string{EnvFTPPassword: "secret"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -30,6 +30,9 @@ func TestLoadFTPDefaults(t *testing.T) {
 	if cfg.MaxConcurrent != 2 || cfg.Retries != 2 || cfg.RetryDelay != 5*time.Minute || cfg.BackupTimeout != time.Hour {
 		t.Errorf("unexpected run defaults: %+v", cfg)
 	}
+	if cfg.SidecarImage != "oap-backup:1" {
+		t.Errorf("SidecarImage = %q", cfg.SidecarImage)
+	}
 	if cfg.MetricsPort != 9090 {
 		t.Errorf("MetricsPort = %d, want 9090", cfg.MetricsPort)
 	}
@@ -38,7 +41,7 @@ func TestLoadFTPDefaults(t *testing.T) {
 func TestLoadS3(t *testing.T) {
 	cfg, err := Load([]string{
 		"--storage=S3", "--s3_endpoint=minio:9000", "--s3_bucket=backups", "--s3_prefix=prod", "--s3_insecure",
-		"--timezone=Europe/Kyiv",
+		"--timezone=Europe/Kyiv", "--sidecar_image=oap-backup:1",
 	}, env(map[string]string{EnvS3AccessKey: "ak", EnvS3SecretKey: "sk"}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -74,10 +77,26 @@ func TestLoadErrors(t *testing.T) {
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
+			args = append([]string{"--sidecar_image=oap-backup:1"}, args...)
 			if _, err := Load(args, env(nil)); err == nil {
 				t.Fatalf("Load(%s) succeeded, want error", strings.Join(args, " "))
 			}
 		})
+	}
+
+	s3 := []string{"--sidecar_image=i", "--storage=s3", "--s3_endpoint=x", "--s3_bucket=x"}
+	for name, tc := range map[string]struct {
+		args []string
+		env  map[string]string
+		want string
+	}{
+		"no sidecar image": {[]string{"--ftp_addr=x:21"}, nil, "--sidecar_image is required"},
+		"s3 without keys":  {s3, nil, "S3_ACCESS_KEY"},
+		"s3 half a key":    {s3, map[string]string{EnvS3AccessKey: "ak"}, "S3_SECRET_KEY"},
+	} {
+		if _, err := Load(tc.args, env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
 	}
 }
 
@@ -118,7 +137,8 @@ func TestStorageArgs(t *testing.T) {
 		"ftp": {"--ftp_addr=ftp:21", "--ftp_user=u", "--ftp_folder=/b", "--ftp_tls", "--ftp_timeout=5s"},
 		"s3":  {"--storage=s3", "--s3_endpoint=e", "--s3_bucket=b", "--s3_prefix=p", "--s3_region=r", "--s3_insecure", "--s3_part_size=16"},
 	} {
-		cfg, err := Load(args, secrets)
+		image := "--sidecar_image=i"
+		cfg, err := Load(append([]string{image}, args...), secrets)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -127,7 +147,7 @@ func TestStorageArgs(t *testing.T) {
 			t.Errorf("%s: credentials in %v", name, rendered)
 		}
 		creds := cfg.StorageSecrets()
-		again, err := Load(rendered, env(creds))
+		again, err := Load(append([]string{image}, rendered...), env(creds))
 		if err != nil || again.Storage != cfg.Storage || again.FTP != cfg.FTP || again.S3 != cfg.S3 {
 			t.Errorf("%s: got %+v, %v; want %+v", name, again, err, cfg)
 		}

@@ -33,7 +33,7 @@ type fakeRunner struct {
 
 func (f *fakeRunner) Run(ctx context.Context, t annotations.Target, tracker *progress.Tracker) (RunResult, error) {
 	tracker.StartUpload()
-	tracker.AddUploaded(1024)
+	tracker.SetUploaded(1024)
 	if f.block != nil {
 		select {
 		case <-f.block:
@@ -58,6 +58,7 @@ func annotatedPod(ns, name, schedule string) *corev1.Pod {
 		annotations.FileFolder:        name,
 		annotations.FileExtension:     ".sql",
 		annotations.RetentionKeepLast: "3",
+		annotations.ExternalImage:     "postgres:17",
 	}
 	if schedule != "" {
 		ann[annotations.Schedule] = schedule
@@ -341,21 +342,4 @@ func TestCurrentRunQueued(t *testing.T) {
 	<-r.done
 	<-r.done
 	m.wg.Wait()
-}
-
-func TestReconcileCheck(t *testing.T) {
-	m := newManager(fake.NewClientset(annotatedPod("db", "a", ""), annotatedPod("db", "b", "")), &fakeRunner{})
-	m.Check = func(t annotations.Target) error {
-		if t.Pod == "b" {
-			return errors.New("not with this configuration")
-		}
-		return nil
-	}
-	_ = m.Reconcile(context.Background())
-	if got := keys(m); len(got) != 1 || got["db/a"] == "" {
-		t.Errorf("targets = %v, want db/a only", got)
-	}
-	if inv := m.Invalid(); len(inv) != 1 || inv[0].Key != "db/b" || inv[0].Error != "not with this configuration" {
-		t.Errorf("invalid = %+v", inv)
-	}
 }

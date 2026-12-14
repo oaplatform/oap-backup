@@ -1,5 +1,9 @@
-*.md
-.idea/
-*.iml
-.git/
-deploy/
+*
+!Cargo.toml
+!Cargo.lock
+!src
+!src/**
+!tests
+!tests/**
+!ci
+!ci/**

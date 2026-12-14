@@ -1,0 +1,48 @@
+[package]
+name = "oap-backup"
+version = "0.1.0"
+edition = "2024"
+description = "Kubernetes service that backs up annotated pods to FTP or S3, each on its own cron schedule"
+publish = false
+
+[dependencies]
+async-trait = "0.1.92"
+aws-sdk-s3 = { version = "1.165.0", default-features = false, features = ["http-1x", "rt-tokio"] }
+aws-smithy-http-client = { version = "1.6.1", default-features = false, features = ["rustls-ring"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio"] }
+bytes = "1.12.2"
+fastrand = "2.5.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["io", "std"] }
+http-body = "1.1.0"
+# the version that k8s-openapi has in its types
+jiff = { version = "0.2.46", features = ["tzdb-bundle-always"] }
+k8s-openapi = { version = "0.29.0", features = ["latest"] }
+kube = { version = "5.3.0", default-features = false, features = ["client", "ring", "rustls-tls"] }
+mimalloc = "0.1.52"
+prometheus = { version = "0.14.0", default-features = false, features = ["process"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23.49", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+suppaftp = { version = "13.1.0", default-features = false, features = ["tokio-rustls-ring"] }
+tokio = { version = "1.54.2", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+zstd = { version = "0.14.5", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["fs"] }
+
+[dev-dependencies]
+http = "1.6.0"
+http-body-util = "0.1.5"
+tempfile = "3"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# panic stays "unwind": a backup that panics is one failed backup, and the service goes on
+strip = true

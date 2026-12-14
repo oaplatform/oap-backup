@@ -1,0 +1,37 @@
+# HELP oap_backup_invalid_targets Pods with oap/backup-command whose annotations are invalid (skipped).
+# TYPE oap_backup_invalid_targets gauge
+oap_backup_invalid_targets 1
+# HELP oap_backup_last_duration_seconds Duration of the last backup run, successful or not, including retries.
+# TYPE oap_backup_last_duration_seconds gauge
+oap_backup_last_duration_seconds{folder="pg/a",namespace="db"} 1.25
+# HELP oap_backup_last_size_bytes Size of the last successfully uploaded backup file.
+# TYPE oap_backup_last_size_bytes gauge
+oap_backup_last_size_bytes{folder="pg/a",namespace="db"} 12345
+# HELP oap_backup_last_success_timestamp_seconds Unix time of the last successful backup.
+# TYPE oap_backup_last_success_timestamp_seconds gauge
+oap_backup_last_success_timestamp_seconds{folder="pg/a",namespace="db"} 1500
+# HELP oap_backup_part_backups_total Backups of single parts of a partitioned backup by result, counting every attempt.
+# TYPE oap_backup_part_backups_total counter
+oap_backup_part_backups_total{folder="pg/a",namespace="db",result="success"} 5
+# HELP oap_backup_part_folders_pruned_total Empty part folders removed from the storage by retention pruning.
+# TYPE oap_backup_part_folders_pruned_total counter
+oap_backup_part_folders_pruned_total{folder="pg/a",namespace="db"} 1
+# HELP oap_backup_parts Parts of a partitioned backup by state, as of the last parts listing: changed (to back up), unchanged (SKIP) or gone (stored but no longer listed).
+# TYPE oap_backup_parts gauge
+oap_backup_parts{folder="pg/a",namespace="db",state="changed"} 4
+# HELP oap_backup_parts_stored Part folders of a partitioned backup on the storage after the last retention pruning.
+# TYPE oap_backup_parts_stored gauge
+oap_backup_parts_stored{folder="pg/a",namespace="db"} 6
+# HELP oap_backup_prune_failures_total Failed retention pruning runs.
+# TYPE oap_backup_prune_failures_total counter
+oap_backup_prune_failures_total{folder="pg/a",namespace="db"} 1
+# HELP oap_backup_pruned_files_total Files deleted from the backup storage by retention pruning.
+# TYPE oap_backup_pruned_files_total counter
+oap_backup_pruned_files_total{folder="pg/a",namespace="db"} 3
+# HELP oap_backup_runs_total Backup runs (after retries) by result.
+# TYPE oap_backup_runs_total counter
+oap_backup_runs_total{folder="pg/a",namespace="db",result="failure"} 2
+oap_backup_runs_total{folder="pg/a",namespace="db",result="success"} 1
+# HELP oap_backup_targets Pods with valid backup annotations currently scheduled.
+# TYPE oap_backup_targets gauge
+oap_backup_targets 2

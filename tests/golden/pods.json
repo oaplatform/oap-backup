@@ -1,0 +1,1808 @@
+[
+ {
+  "name": "single",
+  "source": {
+   "metadata": {
+    "name": "mongo-0",
+    "namespace": "db"
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "ephemeral": {}
+     },
+     {
+      "name": "logs",
+      "emptyDir": {}
+     },
+     {
+      "name": "kube-api-access-x",
+      "projected": {
+       "sources": null
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "sidecar",
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "logs",
+        "mountPath": "/logs"
+       }
+      ]
+     },
+     {
+      "name": "mongo",
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "mongo",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "SIDECAR_CPU",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "sidecar",
+          "resource": "limits.cpu",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "kube-api-access-x",
+        "readOnly": true,
+        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
+       }
+      ]
+     }
+    ],
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  },
+  "target": {
+   "Namespace": "db",
+   "Pod": "mongo-0",
+   "Container": "mongo",
+   "Command": "mongodump --archive -p \"$MONGO_PASSWORD\" $(OPTS)",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "",
+   "FileFolder": "db/mongo",
+   "FileExtension": ".archive",
+   "RetentionKeepLast": 3,
+   "ExternalImage": "mongo:8",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 0
+  },
+  "storage": "ftp",
+  "file": "backup-1.archive.zst",
+  "secret": "creds",
+  "pod": {
+   "metadata": {
+    "name": "mongo-0-backup-helper",
+    "namespace": "db",
+    "labels": {
+     "app.kubernetes.io/managed-by": "oap-backup"
+    },
+    "annotations": {
+     "oap/backup-source-pod": "mongo-0"
+    }
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "persistentVolumeClaim": {
+       "claimName": "mongo-0-scratch"
+      }
+     },
+     {
+      "name": "oap-backup-pipe",
+      "emptyDir": {}
+     }
+    ],
+    "initContainers": [
+     {
+      "name": "oap-backup-prepare",
+      "image": "oap-backup:1",
+      "command": [
+       "sh",
+       "-c",
+       "mkfifo -m 666 /oap-backup-pipe/dump \u0026\u0026 : \u003e/oap-backup-pipe/exit \u0026\u0026 chmod 666 /oap-backup-pipe/exit"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "backup-helper",
+      "image": "mongo:8",
+      "command": [
+       "sh",
+       "-c",
+       "sh -c \"$$1\" \u003c/dev/null \u003e/oap-backup-pipe/dump\nrc=$$?\necho \"$$rc\" \u003e/oap-backup-pipe/exit\nexit \"$$rc\"",
+       "oap-backup",
+       "mongodump --archive -p \"$$MONGO_PASSWORD\" $$(OPTS)"
+      ],
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "backup-helper",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ]
+     },
+     {
+      "name": "oap-backup-upload",
+      "image": "oap-backup:1",
+      "command": [
+       "/oap-backup"
+      ],
+      "args": [
+       "upload",
+       "--storage=ftp",
+       "--ftp_addr=ftp:21",
+       "--ftp_user=u$$er",
+       "--ftp_folder=/",
+       "--ftp_tls=false",
+       "--ftp_timeout=1s",
+       "--dir=db/mongo",
+       "--name=backup-1.archive.zst",
+       "--codec=zstd",
+       "--level=0"
+      ],
+      "envFrom": [
+       {
+        "secretRef": {
+         "name": "creds"
+        }
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 30,
+    "activeDeadlineSeconds": 3660,
+    "automountServiceAccountToken": false,
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  }
+ },
+ {
+  "name": "script",
+  "source": {
+   "metadata": {
+    "name": "mongo-0",
+    "namespace": "db"
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "ephemeral": {}
+     },
+     {
+      "name": "logs",
+      "emptyDir": {}
+     },
+     {
+      "name": "kube-api-access-x",
+      "projected": {
+       "sources": null
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "sidecar",
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "logs",
+        "mountPath": "/logs"
+       }
+      ]
+     },
+     {
+      "name": "mongo",
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "mongo",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "SIDECAR_CPU",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "sidecar",
+          "resource": "limits.cpu",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "kube-api-access-x",
+        "readOnly": true,
+        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
+       }
+      ]
+     }
+    ],
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  },
+  "target": {
+   "Namespace": "db",
+   "Pod": "mongo-0",
+   "Container": "mongo",
+   "Command": "",
+   "CommandFrom": {
+    "Kind": "secret",
+    "Name": "scripts",
+    "Field": "dump.sh"
+   },
+   "Schedule": "",
+   "FileFolder": "db/mongo",
+   "FileExtension": ".archive",
+   "RetentionKeepLast": 3,
+   "ExternalImage": "mongo:8",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 0
+  },
+  "storage": "s3",
+  "file": "n",
+  "secret": "",
+  "pod": {
+   "metadata": {
+    "name": "mongo-0-backup-helper",
+    "namespace": "db",
+    "labels": {
+     "app.kubernetes.io/managed-by": "oap-backup"
+    },
+    "annotations": {
+     "oap/backup-source-pod": "mongo-0"
+    }
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "persistentVolumeClaim": {
+       "claimName": "mongo-0-scratch"
+      }
+     },
+     {
+      "name": "oap-backup-pipe",
+      "emptyDir": {}
+     },
+     {
+      "name": "oap-backup-script",
+      "secret": {
+       "secretName": "scripts",
+       "items": [
+        {
+         "key": "dump.sh",
+         "path": "script"
+        }
+       ]
+      }
+     }
+    ],
+    "initContainers": [
+     {
+      "name": "oap-backup-prepare",
+      "image": "oap-backup:1",
+      "command": [
+       "sh",
+       "-c",
+       "mkfifo -m 666 /oap-backup-pipe/dump \u0026\u0026 : \u003e/oap-backup-pipe/exit \u0026\u0026 chmod 666 /oap-backup-pipe/exit"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "backup-helper",
+      "image": "mongo:8",
+      "command": [
+       "sh",
+       "-c",
+       "{ if [ -s \"$$1\" ]; then sh \"$$1\"; else echo \"the script of the backup command is empty\" \u003e\u00262; false; fi; } \u003c/dev/null \u003e/oap-backup-pipe/dump\nrc=$$?\necho \"$$rc\" \u003e/oap-backup-pipe/exit\nexit \"$$rc\"",
+       "oap-backup",
+       "/oap-backup-script/script"
+      ],
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "backup-helper",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       },
+       {
+        "name": "oap-backup-script",
+        "readOnly": true,
+        "mountPath": "/oap-backup-script"
+       }
+      ]
+     },
+     {
+      "name": "oap-backup-upload",
+      "image": "oap-backup:1",
+      "command": [
+       "/oap-backup"
+      ],
+      "args": [
+       "upload",
+       "--storage=s3",
+       "--s3_endpoint=e:9000",
+       "--s3_bucket=b",
+       "--s3_prefix=p",
+       "--s3_region=r",
+       "--s3_insecure=true",
+       "--s3_part_size=64",
+       "--dir=db/mongo",
+       "--name=n",
+       "--codec=zstd",
+       "--level=0"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 30,
+    "activeDeadlineSeconds": 5460,
+    "automountServiceAccountToken": false,
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  }
+ },
+ {
+  "name": "long name",
+  "source": {
+   "metadata": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "namespace": "db"
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "ephemeral": {}
+     },
+     {
+      "name": "logs",
+      "emptyDir": {}
+     },
+     {
+      "name": "kube-api-access-x",
+      "projected": {
+       "sources": null
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "sidecar",
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "logs",
+        "mountPath": "/logs"
+       }
+      ]
+     },
+     {
+      "name": "mongo",
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "mongo",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "SIDECAR_CPU",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "sidecar",
+          "resource": "limits.cpu",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "kube-api-access-x",
+        "readOnly": true,
+        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
+       }
+      ]
+     }
+    ],
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  },
+  "target": {
+   "Namespace": "db",
+   "Pod": "mongo-0",
+   "Container": "mongo",
+   "Command": "mongodump --archive -p \"$MONGO_PASSWORD\" $(OPTS)",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "",
+   "FileFolder": "db/mongo",
+   "FileExtension": ".archive",
+   "RetentionKeepLast": 3,
+   "ExternalImage": "mongo:8",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 0
+  },
+  "storage": "ftp",
+  "file": "n",
+  "secret": "",
+  "pod": {
+   "metadata": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ba",
+    "namespace": "db",
+    "labels": {
+     "app.kubernetes.io/managed-by": "oap-backup"
+    },
+    "annotations": {
+     "oap/backup-source-pod": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "persistentVolumeClaim": {
+       "claimName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-scratch"
+      }
+     },
+     {
+      "name": "oap-backup-pipe",
+      "emptyDir": {}
+     }
+    ],
+    "initContainers": [
+     {
+      "name": "oap-backup-prepare",
+      "image": "oap-backup:1",
+      "command": [
+       "sh",
+       "-c",
+       "mkfifo -m 666 /oap-backup-pipe/dump \u0026\u0026 : \u003e/oap-backup-pipe/exit \u0026\u0026 chmod 666 /oap-backup-pipe/exit"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "backup-helper",
+      "image": "mongo:8",
+      "command": [
+       "sh",
+       "-c",
+       "sh -c \"$$1\" \u003c/dev/null \u003e/oap-backup-pipe/dump\nrc=$$?\necho \"$$rc\" \u003e/oap-backup-pipe/exit\nexit \"$$rc\"",
+       "oap-backup",
+       "mongodump --archive -p \"$$MONGO_PASSWORD\" $$(OPTS)"
+      ],
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "backup-helper",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ]
+     },
+     {
+      "name": "oap-backup-upload",
+      "image": "oap-backup:1",
+      "command": [
+       "/oap-backup"
+      ],
+      "args": [
+       "upload",
+       "--storage=ftp",
+       "--ftp_addr=ftp:21",
+       "--ftp_user=u$$er",
+       "--ftp_folder=/",
+       "--ftp_tls=false",
+       "--ftp_timeout=1s",
+       "--dir=db/mongo",
+       "--name=n",
+       "--codec=zstd",
+       "--level=0"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 30,
+    "activeDeadlineSeconds": 3660,
+    "automountServiceAccountToken": false,
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  }
+ },
+ {
+  "name": "parts",
+  "source": {
+   "metadata": {
+    "name": "mongo-0",
+    "namespace": "db"
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "ephemeral": {}
+     },
+     {
+      "name": "logs",
+      "emptyDir": {}
+     },
+     {
+      "name": "kube-api-access-x",
+      "projected": {
+       "sources": null
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "sidecar",
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "logs",
+        "mountPath": "/logs"
+       }
+      ]
+     },
+     {
+      "name": "mongo",
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "mongo",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "SIDECAR_CPU",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "sidecar",
+          "resource": "limits.cpu",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "kube-api-access-x",
+        "readOnly": true,
+        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
+       }
+      ]
+     }
+    ],
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  },
+  "target": {
+   "Namespace": "db",
+   "Pod": "mongo-0",
+   "Container": "mongo",
+   "Command": "dump {PART_ID} $X",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "",
+   "FileFolder": "db/mongo",
+   "FileExtension": ".archive",
+   "RetentionKeepLast": 3,
+   "ExternalImage": "mongo:8",
+   "Parts": true,
+   "PartsCommand": "list \"$PART_COUNT\"",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 0
+  },
+  "storage": "ftp",
+  "stored": [
+   {
+    "ID": "p1",
+    "MT": "20261101000000"
+   },
+   {
+    "ID": "p2",
+    "MT": ""
+   }
+  ],
+  "secret": "creds",
+  "pod": {
+   "metadata": {
+    "name": "mongo-0-backup-helper",
+    "namespace": "db",
+    "labels": {
+     "app.kubernetes.io/managed-by": "oap-backup"
+    },
+    "annotations": {
+     "oap/backup-source-pod": "mongo-0"
+    }
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "persistentVolumeClaim": {
+       "claimName": "mongo-0-scratch"
+      }
+     },
+     {
+      "name": "oap-backup-pipe",
+      "emptyDir": {}
+     }
+    ],
+    "initContainers": [
+     {
+      "name": "oap-backup-prepare",
+      "image": "oap-backup:1",
+      "command": [
+       "sh",
+       "-c",
+       "mkfifo -m 666 /oap-backup-pipe/next"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "backup-helper",
+      "image": "mongo:8",
+      "command": [
+       "sh",
+       "-c",
+       "dir=/oap-backup-pipe\nexec 3\u003c\"$$dir/next\" || exit 1\nwhile read -r n \u003c\u00263; do\n  sh \"$$dir/command.$$n\" \u003c/dev/null \u003e\"$$dir/dump.$$n\" 3\u003c\u0026-\n  echo \"$$?\" \u003e\"$$dir/exit.$$n\"\ndone"
+      ],
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "backup-helper",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "2"
+       },
+       {
+        "name": "PART0_ID",
+        "value": "p1"
+       },
+       {
+        "name": "PART0_MT",
+        "value": "20261101000000"
+       },
+       {
+        "name": "PART1_ID",
+        "value": "p2"
+       },
+       {
+        "name": "PART1_MT"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ]
+     },
+     {
+      "name": "oap-backup-upload",
+      "image": "oap-backup:1",
+      "command": [
+       "/oap-backup"
+      ],
+      "args": [
+       "upload-parts",
+       "--storage=ftp",
+       "--ftp_addr=ftp:21",
+       "--ftp_user=u$$er",
+       "--ftp_folder=/",
+       "--ftp_tls=false",
+       "--ftp_timeout=1s",
+       "--dir=db/mongo",
+       "--suffix=.archive.zst",
+       "--codec=zstd",
+       "--level=0",
+       "--timeout=1h0m0s",
+       "--parts_command=list \"$$PART_COUNT\"",
+       "--parts_script=",
+       "--command=dump {PART_ID} $$X",
+       "--script=",
+       "--stored=p1=20261101000000",
+       "--stored=p2="
+      ],
+      "envFrom": [
+       {
+        "secretRef": {
+         "name": "creds"
+        }
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 30,
+    "automountServiceAccountToken": false,
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  }
+ },
+ {
+  "name": "parts scripts",
+  "source": {
+   "metadata": {
+    "name": "mongo-0",
+    "namespace": "db"
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "ephemeral": {}
+     },
+     {
+      "name": "logs",
+      "emptyDir": {}
+     },
+     {
+      "name": "kube-api-access-x",
+      "projected": {
+       "sources": null
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "sidecar",
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "logs",
+        "mountPath": "/logs"
+       }
+      ]
+     },
+     {
+      "name": "mongo",
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "mongo",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "SIDECAR_CPU",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "sidecar",
+          "resource": "limits.cpu",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "kube-api-access-x",
+        "readOnly": true,
+        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"
+       }
+      ]
+     }
+    ],
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  },
+  "target": {
+   "Namespace": "db",
+   "Pod": "mongo-0",
+   "Container": "mongo",
+   "Command": "",
+   "CommandFrom": {
+    "Kind": "secret",
+    "Name": "scripts",
+    "Field": "dump.sh"
+   },
+   "Schedule": "",
+   "FileFolder": "db/mongo",
+   "FileExtension": ".archive",
+   "RetentionKeepLast": 3,
+   "ExternalImage": "mongo:8",
+   "Parts": true,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "configmap",
+    "Name": "scripts",
+    "Field": "list.sh"
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 0
+  },
+  "storage": "s3",
+  "secret": "creds",
+  "pod": {
+   "metadata": {
+    "name": "mongo-0-backup-helper",
+    "namespace": "db",
+    "labels": {
+     "app.kubernetes.io/managed-by": "oap-backup"
+    },
+    "annotations": {
+     "oap/backup-source-pod": "mongo-0"
+    }
+   },
+   "spec": {
+    "volumes": [
+     {
+      "name": "data",
+      "persistentVolumeClaim": {
+       "claimName": "data-mongo-0"
+      }
+     },
+     {
+      "name": "scratch",
+      "persistentVolumeClaim": {
+       "claimName": "mongo-0-scratch"
+      }
+     },
+     {
+      "name": "oap-backup-pipe",
+      "emptyDir": {}
+     },
+     {
+      "name": "oap-backup-parts-script",
+      "configMap": {
+       "name": "scripts",
+       "items": [
+        {
+         "key": "list.sh",
+         "path": "script"
+        }
+       ]
+      }
+     },
+     {
+      "name": "oap-backup-script",
+      "secret": {
+       "secretName": "scripts",
+       "items": [
+        {
+         "key": "dump.sh",
+         "path": "script"
+        }
+       ]
+      }
+     }
+    ],
+    "initContainers": [
+     {
+      "name": "oap-backup-prepare",
+      "image": "oap-backup:1",
+      "command": [
+       "sh",
+       "-c",
+       "mkfifo -m 666 /oap-backup-pipe/next"
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "containers": [
+     {
+      "name": "backup-helper",
+      "image": "mongo:8",
+      "command": [
+       "sh",
+       "-c",
+       "dir=/oap-backup-pipe\nexec 3\u003c\"$$dir/next\" || exit 1\nwhile read -r n \u003c\u00263; do\n  sh \"$$dir/command.$$n\" \u003c/dev/null \u003e\"$$dir/dump.$$n\" 3\u003c\u0026-\n  echo \"$$?\" \u003e\"$$dir/exit.$$n\"\ndone"
+      ],
+      "envFrom": [
+       {
+        "configMapRef": {
+         "name": "mongo-config"
+        }
+       }
+      ],
+      "env": [
+       {
+        "name": "MONGO_USER",
+        "value": "root"
+       },
+       {
+        "name": "MONGO_PASSWORD",
+        "valueFrom": {
+         "secretKeyRef": {
+          "name": "mongo",
+          "key": "password"
+         }
+        }
+       },
+       {
+        "name": "MEM_LIMIT",
+        "valueFrom": {
+         "resourceFieldRef": {
+          "containerName": "backup-helper",
+          "resource": "limits.memory",
+          "divisor": "0"
+         }
+        }
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "from-source"
+       },
+       {
+        "name": "PART_COUNT",
+        "value": "0"
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "data",
+        "mountPath": "/data/db"
+       },
+       {
+        "name": "scratch",
+        "mountPath": "/scratch"
+       },
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       }
+      ]
+     },
+     {
+      "name": "oap-backup-upload",
+      "image": "oap-backup:1",
+      "command": [
+       "/oap-backup"
+      ],
+      "args": [
+       "upload-parts",
+       "--storage=s3",
+       "--s3_endpoint=e:9000",
+       "--s3_bucket=b",
+       "--s3_prefix=p",
+       "--s3_region=r",
+       "--s3_insecure=true",
+       "--s3_part_size=64",
+       "--dir=db/mongo",
+       "--suffix=.archive.zst",
+       "--codec=zstd",
+       "--level=0",
+       "--timeout=1h30m0s",
+       "--parts_command=",
+       "--parts_script=/oap-backup-parts-script/script",
+       "--command=",
+       "--script=/oap-backup-script/script"
+      ],
+      "envFrom": [
+       {
+        "secretRef": {
+         "name": "creds"
+        }
+       }
+      ],
+      "resources": {},
+      "volumeMounts": [
+       {
+        "name": "oap-backup-pipe",
+        "mountPath": "/oap-backup-pipe"
+       },
+       {
+        "name": "oap-backup-parts-script",
+        "readOnly": true,
+        "mountPath": "/oap-backup-parts-script"
+       },
+       {
+        "name": "oap-backup-script",
+        "readOnly": true,
+        "mountPath": "/oap-backup-script"
+       }
+      ],
+      "securityContext": {
+       "capabilities": {
+        "drop": [
+         "ALL"
+        ]
+       },
+       "runAsUser": 65532,
+       "runAsNonRoot": true,
+       "readOnlyRootFilesystem": true,
+       "allowPrivilegeEscalation": false
+      }
+     }
+    ],
+    "restartPolicy": "Never",
+    "terminationGracePeriodSeconds": 30,
+    "automountServiceAccountToken": false,
+    "nodeName": "node-1",
+    "securityContext": {
+     "fsGroup": 999
+    },
+    "imagePullSecrets": [
+     {
+      "name": "regcred"
+     }
+    ],
+    "tolerations": [
+     {
+      "key": "dedicated",
+      "value": "db",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {}
+  }
+ }
+]

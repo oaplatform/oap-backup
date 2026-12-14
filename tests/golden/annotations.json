@@ -1,0 +1,1479 @@
+[
+ {
+  "name": "valid",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "no command",
+  "annotations": {
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": false,
+  "codec": ""
+ },
+ {
+  "name": "empty command",
+  "annotations": {
+   "oap/backup-command": "  ",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-command must not be empty",
+  "codec": ""
+ },
+ {
+  "name": "schedule",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-container": "sidecar",
+   "oap/backup-external-container-image": " postgres:18 ",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "/prod/postgres/",
+   "oap/backup-retention-keep-last": "7",
+   "oap/backup-schedule": " CRON_TZ=Europe/Kyiv 30 1 * * * "
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "sidecar",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "CRON_TZ=Europe/Kyiv 30 1 * * *",
+   "FileFolder": "prod/postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:18",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "blank schedule",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7",
+   "oap/backup-schedule": "  "
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "bad schedule",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7",
+   "oap/backup-schedule": "every \"day\""
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-schedule: invalid schedule \"every \\\"day\\\"\": expected exactly 5 fields, found 2: [every \"day\"]",
+  "codec": ""
+ },
+ {
+  "name": "six fields",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7",
+   "oap/backup-schedule": "0 0 1 * * *"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-schedule: invalid schedule \"0 0 1 * * *\": expected exactly 5 fields, found 6: [0 0 1 * * *]",
+  "codec": ""
+ },
+ {
+  "name": "bad tz",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7",
+   "oap/backup-schedule": "CRON_TZ=Mars/Base @daily"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-schedule: invalid schedule \"CRON_TZ=Mars/Base @daily\": provided bad location Mars/Base: unknown time zone Mars/Base",
+  "codec": ""
+ },
+ {
+  "name": "missing folder",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-file-folder",
+  "codec": ""
+ },
+ {
+  "name": "slash folder",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": " // ",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-file-folder",
+  "codec": ""
+ },
+ {
+  "name": "dotdot folder",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "a/../b",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-file-folder: invalid folder \"a/../b\"",
+  "codec": ""
+ },
+ {
+  "name": "double slash folder",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "a//b",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-file-folder: invalid folder \"a//b\"",
+  "codec": ""
+ },
+ {
+  "name": "missing extension",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-file-extension",
+  "codec": ""
+ },
+ {
+  "name": "slash extension",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": "/x.sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-file-extension: \"/x.sql\" must not contain path separators",
+  "codec": ""
+ },
+ {
+  "name": "backslash extension",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": "\\x.sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-file-extension: \"\\\\x.sql\" must not contain path separators",
+  "codec": ""
+ },
+ {
+  "name": "missing keep",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-retention-keep-last",
+  "codec": ""
+ },
+ {
+  "name": "zero keep",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "0"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-retention-keep-last: \"0\" must be an integer \u003e= 1",
+  "codec": ""
+ },
+ {
+  "name": "text keep",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": " seven "
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-retention-keep-last: \" seven \" must be an integer \u003e= 1",
+  "codec": ""
+ },
+ {
+  "name": "blank keep",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": " "
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-retention-keep-last",
+  "codec": ""
+ },
+ {
+  "name": "plus keep",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": " +7 "
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "unknown container",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-container": "nope",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-container: container \"nope\" not found in pod spec",
+  "codec": ""
+ },
+ {
+  "name": "bad compression",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "xz",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-compression: \"xz\" must be none, gzip or zstd",
+  "codec": ""
+ },
+ {
+  "name": "zstd 19",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": " ZSTD ",
+   "oap/backup-compression-level": "19",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "zstd",
+   "CompressionLevel": 19
+  },
+  "codec": "zstd",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql.zst",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "gzip 9",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "gzip",
+   "oap/backup-compression-level": "9",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "gzip",
+   "CompressionLevel": 9
+  },
+  "codec": "gzip",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql.gz",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "gzip 10",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "gzip",
+   "oap/backup-compression-level": "10",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-compression-level: \"10\" must be an integer from 1 to 9 for gzip",
+  "codec": ""
+ },
+ {
+  "name": "gzip 0",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "gzip",
+   "oap/backup-compression-level": "0",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-compression-level: \"0\" must be an integer from 1 to 9 for gzip",
+  "codec": ""
+ },
+ {
+  "name": "zstd 23",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "zstd",
+   "oap/backup-compression-level": "23",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-compression-level: \"23\" must be an integer from 1 to 22 for zstd",
+  "codec": ""
+ },
+ {
+  "name": "level none",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression-level": "6",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-compression-level: requires oap/backup-compression gzip or zstd",
+  "codec": ""
+ },
+ {
+  "name": "none explicit",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": " None ",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "precompressed",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-compression": "gzip",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".tar.zst",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".tar.zst",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "gzip",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".tar.zst"
+  ],
+  "file_name": "backup-20261109233005.tar.zst",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "mode sidecar",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-mode": " Sidecar ",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dumpall -U postgres",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dumpall -U postgres",
+   ""
+  ]
+ },
+ {
+  "name": "mode exec",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-mode": "Exec",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-mode: exec is no longer supported: the command runs in a pod of its own, with the image in oap/backup-external-container-image; remove the annotation",
+  "codec": ""
+ },
+ {
+  "name": "mode job",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-mode": "job",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-mode: \"job\" must be sidecar",
+  "codec": ""
+ },
+ {
+  "name": "no image",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-external-container-image: the command runs in a pod of its own, with this image",
+  "codec": ""
+ },
+ {
+  "name": "blank image",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-external-container-image": " ",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-external-container-image: the command runs in a pod of its own, with this image",
+  "codec": ""
+ },
+ {
+  "name": "configmap",
+  "annotations": {
+   "oap/backup-command-configmap": " pg-scripts ",
+   "oap/backup-command-field": " backup.sh ",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "",
+   "CommandFrom": {
+    "Kind": "configmap",
+    "Name": "pg-scripts",
+    "Field": "backup.sh"
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "configmap pg-scripts/backup.sh",
+   ""
+  ]
+ },
+ {
+  "name": "secret",
+  "annotations": {
+   "oap/backup-command-field": "backup.sh",
+   "oap/backup-command-secret": "pg-secret",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "",
+   "CommandFrom": {
+    "Kind": "secret",
+    "Name": "pg-secret",
+    "Field": "backup.sh"
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "secret pg-secret/backup.sh",
+   ""
+  ]
+ },
+ {
+  "name": "inline and configmap",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-command-configmap": "cm",
+   "oap/backup-command-field": "f",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotations oap/backup-command, oap/backup-command-configmap: only one of them may be set",
+  "codec": ""
+ },
+ {
+  "name": "all three",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-command-configmap": "cm",
+   "oap/backup-command-field": "f",
+   "oap/backup-command-secret": "s",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotations oap/backup-command, oap/backup-command-configmap, oap/backup-command-secret: only one of them may be set",
+  "codec": ""
+ },
+ {
+  "name": "no field",
+  "annotations": {
+   "oap/backup-command-configmap": "cm",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-command-field (oap/backup-command-configmap is set)",
+  "codec": ""
+ },
+ {
+  "name": "blank field",
+  "annotations": {
+   "oap/backup-command-field": " ",
+   "oap/backup-command-secret": "s",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-command-field (oap/backup-command-secret is set)",
+  "codec": ""
+ },
+ {
+  "name": "empty name",
+  "annotations": {
+   "oap/backup-command-configmap": " ",
+   "oap/backup-command-field": "f",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-command-configmap must not be empty: it is the configmap's name",
+  "codec": ""
+ },
+ {
+  "name": "field with inline",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall -U postgres",
+   "oap/backup-command-field": "f",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-command-field: requires oap/backup-command-configmap or oap/backup-command-secret, not oap/backup-command",
+  "codec": ""
+ },
+ {
+  "name": "field alone",
+  "annotations": {
+   "oap/backup-command-field": "f",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-command-field: requires oap/backup-command-configmap or oap/backup-command-secret",
+  "codec": ""
+ },
+ {
+  "name": "parts",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dump -t {PART_ID}",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": true,
+   "PartsCommand": "/scripts/list-parts.sh",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dump -t {PART_ID}",
+   "/scripts/list-parts.sh"
+  ]
+ },
+ {
+  "name": "parts false",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "false",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dump -t {PART_ID}",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": false,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dump -t {PART_ID}",
+   ""
+  ]
+ },
+ {
+  "name": "parts T",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": " T ",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "pg_dump -t {PART_ID}",
+   "CommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": true,
+   "PartsCommand": "/scripts/list-parts.sh",
+   "PartsCommandFrom": {
+    "Kind": "",
+    "Name": "",
+    "Field": ""
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "pg_dump -t {PART_ID}",
+   "/scripts/list-parts.sh"
+  ]
+ },
+ {
+  "name": "parts yes",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "yes please",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-parts: \"yes please\" must be true or false",
+  "codec": ""
+ },
+ {
+  "name": "parts no command",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "missing required annotation oap/backup-parts-command, oap/backup-parts-command-configmap or oap/backup-parts-command-secret (oap/backup-parts is true)",
+  "codec": ""
+ },
+ {
+  "name": "parts blank command",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command": " ",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-parts-command must not be empty",
+  "codec": ""
+ },
+ {
+  "name": "parts no placeholder",
+  "annotations": {
+   "oap/backup-command": "pg_dumpall",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-command: must contain {PART_ID} when oap/backup-parts is true",
+  "codec": ""
+ },
+ {
+  "name": "parts scripts",
+  "annotations": {
+   "oap/backup-command-field": "dump.sh",
+   "oap/backup-command-secret": "pg-secret",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command-configmap": "pg-scripts",
+   "oap/backup-parts-command-field": "list.sh",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "target": {
+   "Namespace": "db",
+   "Pod": "postgres-0",
+   "Container": "postgres",
+   "Command": "",
+   "CommandFrom": {
+    "Kind": "secret",
+    "Name": "pg-secret",
+    "Field": "dump.sh"
+   },
+   "Schedule": "@daily",
+   "FileFolder": "postgres",
+   "FileExtension": ".sql",
+   "RetentionKeepLast": 7,
+   "ExternalImage": "postgres:17",
+   "Parts": true,
+   "PartsCommand": "",
+   "PartsCommandFrom": {
+    "Kind": "configmap",
+    "Name": "pg-scripts",
+    "Field": "list.sh"
+   },
+   "Compression": "none",
+   "CompressionLevel": 0
+  },
+  "codec": "",
+  "suffixes": [
+   ".sql",
+   ".sql.gz",
+   ".sql.zst"
+  ],
+  "file_name": "backup-20261109233005.sql",
+  "display": [
+   "secret pg-secret/dump.sh",
+   "configmap pg-scripts/list.sh"
+  ]
+ },
+ {
+  "name": "parts field alone",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command-field": "f",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotation oap/backup-parts-command-field: requires oap/backup-parts-command-configmap or oap/backup-parts-command-secret",
+  "codec": ""
+ },
+ {
+  "name": "parts inline and secret",
+  "annotations": {
+   "oap/backup-command": "pg_dump -t {PART_ID}",
+   "oap/backup-external-container-image": "postgres:17",
+   "oap/backup-file-extension": ".sql",
+   "oap/backup-file-folder": "postgres",
+   "oap/backup-parts": "true",
+   "oap/backup-parts-command": "/scripts/list-parts.sh",
+   "oap/backup-parts-command-field": "f",
+   "oap/backup-parts-command-secret": "s",
+   "oap/backup-retention-keep-last": "7"
+  },
+  "containers": [
+   "postgres",
+   "sidecar"
+  ],
+  "ok": true,
+  "error": "annotations oap/backup-parts-command, oap/backup-parts-command-secret: only one of them may be set",
+  "codec": ""
+ }
+]

@@ -1,0 +1,339 @@
+[
+ {
+  "args": [
+   "--sidecar_image= oap-backup:1 ",
+   "--ftp_addr=ftp:21",
+   "--ftp_user=backup"
+  ],
+  "env": {
+   "FTP_PASSWORD": "secret"
+  },
+  "summary": [
+   "1m0s",
+   "",
+   "@daily",
+   "UTC",
+   "5m0s",
+   "1h0m0s",
+   "48h0m0s",
+   "oap-backup:1",
+   "30s",
+   "info"
+  ],
+  "storage_args": [
+   "--storage=ftp",
+   "--ftp_addr=ftp:21",
+   "--ftp_user=backup",
+   "--ftp_folder=/",
+   "--ftp_tls=false",
+   "--ftp_timeout=30s"
+  ]
+ },
+ {
+  "args": [
+   "--storage=S3",
+   "--s3_endpoint=minio:9000",
+   "--s3_bucket=backups",
+   "--s3_prefix=prod",
+   "--s3_insecure",
+   "--timezone=Europe/Kyiv",
+   "--sidecar_image=oap-backup:1",
+   "--s3_part_size",
+   "0x10"
+  ],
+  "env": {
+   "S3_ACCESS_KEY": "ak",
+   "S3_SECRET_KEY": "sk"
+  },
+  "summary": [
+   "1m0s",
+   "",
+   "@daily",
+   "Europe/Kyiv",
+   "5m0s",
+   "1h0m0s",
+   "48h0m0s",
+   "oap-backup:1",
+   "30s",
+   "info"
+  ],
+  "storage_args": [
+   "--storage=s3",
+   "--s3_endpoint=minio:9000",
+   "--s3_bucket=backups",
+   "--s3_prefix=prod",
+   "--s3_region=",
+   "--s3_insecure=true",
+   "--s3_part_size=16"
+  ]
+ },
+ {
+  "args": [],
+  "error": "--ftp_addr is required with --storage=ftp"
+ },
+ {
+  "args": [
+   "--storage=s3",
+   "--s3_endpoint=x"
+  ],
+  "error": "--s3_bucket is required with --storage=s3"
+ },
+ {
+  "args": [
+   "--storage=s3",
+   "--s3_bucket=x"
+  ],
+  "error": "--s3_endpoint is required with --storage=s3"
+ },
+ {
+  "args": [
+   "--storage=gcs"
+  ],
+  "error": "--storage must be \"ftp\" or \"s3\", got \"gcs\""
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--timezone=Mars/Base"
+  ],
+  "error": "invalid --timezone \"Mars/Base\": unknown time zone Mars/Base"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--refresh=0s"
+  ],
+  "error": "--refresh must be positive, got 0s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--refresh=5"
+  ],
+  "error": "invalid value \"5\" for flag -refresh: parse error"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--refresh"
+  ],
+  "error": "flag needs an argument: -refresh"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--max_concurrent=0"
+  ],
+  "error": "--max_concurrent must be positive, got 0"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--max_concurrent=two"
+  ],
+  "error": "invalid value \"two\" for flag -max_concurrent: parse error"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--retries=-1"
+  ],
+  "error": "--retries must not be negative, got -1"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--retry_delay=-1s"
+  ],
+  "error": "--retry_delay must not be negative, got -1s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--metrics_port=70000"
+  ],
+  "error": "--metrics_port must be between 1 and 65535, got 70000"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--default_schedule= "
+  ],
+  "error": "--default_schedule must not be empty"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--stale_upload_age=1h",
+   "--backup_timeout=1h"
+  ],
+  "error": "--stale_upload_age (1h0m0s) must be greater than --backup_timeout (1h0m0s), or uploads could be deleted while they run"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--tmp_dir=/tmp"
+  ],
+  "error": "flag provided but not defined: -tmp_dir"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "oops",
+   "again"
+  ],
+  "error": "unexpected arguments: oops again"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--backup_timeout=0s"
+  ],
+  "error": "--backup_timeout must be positive, got 0s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--helper_timeout=-5s"
+  ],
+  "error": "--helper_timeout must be positive, got -5s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--shutdown_timeout=-5s"
+  ],
+  "error": "--shutdown_timeout must not be negative, got -5s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--ftp_timeout=0s"
+  ],
+  "error": "--ftp_timeout must be positive, got 0s"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--ftp_tls=maybe"
+  ],
+  "error": "invalid boolean value \"maybe\" for -ftp_tls: parse error"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "---x"
+  ],
+  "error": "bad flag syntax: ---x"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--=x"
+  ],
+  "error": "bad flag syntax: --=x"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "-ftp_tls",
+   "-loglevel",
+   "debug",
+   "--",
+   "x"
+  ],
+  "error": "unexpected arguments: x"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "-ftp_tls",
+   "-loglevel",
+   "debug",
+   "-namespace=a"
+  ],
+  "summary": [
+   "1m0s",
+   "a",
+   "@daily",
+   "UTC",
+   "5m0s",
+   "1h0m0s",
+   "48h0m0s",
+   "i",
+   "30s",
+   "debug"
+  ],
+  "storage_args": [
+   "--storage=ftp",
+   "--ftp_addr=x:21",
+   "--ftp_user=",
+   "--ftp_folder=/",
+   "--ftp_tls=true",
+   "--ftp_timeout=30s"
+  ]
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--storage=s3",
+   "--s3_endpoint=x",
+   "--s3_bucket=x",
+   "--s3_part_size=4"
+  ],
+  "error": "--s3_part_size must be between 5 and 5120 (MiB), got 4"
+ },
+ {
+  "args": [
+   "--ftp_addr=x:21"
+  ],
+  "error": "--sidecar_image is required: the oap-backup image, normally the one of this service"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--storage=s3",
+   "--s3_endpoint=x",
+   "--s3_bucket=x"
+  ],
+  "error": "$S3_ACCESS_KEY and $S3_SECRET_KEY are required with --storage=s3: the backup pods do not have this service's IAM role"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "-h"
+  ],
+  "error": "flag: help requested"
+ },
+ {
+  "args": [
+   "--sidecar_image=i",
+   "--ftp_addr=x:21",
+   "--help"
+  ],
+  "error": "flag: help requested"
+ }
+]

@@ -1,0 +1,144 @@
+[
+ {
+  "input": "0",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "0s",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "1s",
+  "nanos": 1000000000,
+  "string": "1s"
+ },
+ {
+  "input": "1.5s",
+  "nanos": 1500000000,
+  "string": "1.5s"
+ },
+ {
+  "input": "90m",
+  "nanos": 5400000000000,
+  "string": "1h30m0s"
+ },
+ {
+  "input": "1h",
+  "nanos": 3600000000000,
+  "string": "1h0m0s"
+ },
+ {
+  "input": "48h",
+  "nanos": 172800000000000,
+  "string": "48h0m0s"
+ },
+ {
+  "input": "1h30m10.5s",
+  "nanos": 5410500000000,
+  "string": "1h30m10.5s"
+ },
+ {
+  "input": "100ms",
+  "nanos": 100000000,
+  "string": "100ms"
+ },
+ {
+  "input": "1us",
+  "nanos": 1000,
+  "string": "1µs"
+ },
+ {
+  "input": "1µs",
+  "nanos": 1000,
+  "string": "1µs"
+ },
+ {
+  "input": "15ns",
+  "nanos": 15,
+  "string": "15ns"
+ },
+ {
+  "input": "-1s",
+  "nanos": -1000000000,
+  "string": "-1s"
+ },
+ {
+  "input": "+5m",
+  "nanos": 300000000000,
+  "string": "5m0s"
+ },
+ {
+  "input": "1h0m0s",
+  "nanos": 3600000000000,
+  "string": "1h0m0s"
+ },
+ {
+  "input": ".5h",
+  "nanos": 1800000000000,
+  "string": "30m0s"
+ },
+ {
+  "input": "1.",
+  "error": "time: missing unit in duration \"1.\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "",
+  "error": "time: invalid duration \"\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "5",
+  "error": "time: missing unit in duration \"5\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "s",
+  "error": "time: invalid duration \"s\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "1x",
+  "error": "time: unknown unit \"x\" in duration \"1x\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "1h-2m",
+  "error": "time: unknown unit \"h-\" in duration \"1h-2m\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "3000000h",
+  "error": "time: invalid duration \"3000000h\"",
+  "nanos": 0,
+  "string": "0s"
+ },
+ {
+  "input": "1.0000000001s",
+  "nanos": 1000000000,
+  "string": "1s"
+ },
+ {
+  "input": "2562047h47m16.854775807s",
+  "nanos": 9223372036854775807,
+  "string": "2562047h47m16.854775807s"
+ },
+ {
+  "input": "300ms",
+  "nanos": 300000000,
+  "string": "300ms"
+ },
+ {
+  "input": "1ms1us",
+  "nanos": 1001000,
+  "string": "1.001ms"
+ }
+]

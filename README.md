@@ -96,7 +96,7 @@ pods.
 
 ### Schedule syntax
 
-[robfig/cron](https://pkg.go.dev/github.com/robfig/cron/v3) standard syntax:
+Standard cron syntax:
 
 | Value | Meaning |
 |---|---|
@@ -160,9 +160,9 @@ scripts and restore steps: [ClickHouse by day](deploy/examples/clickhouse),
 - If `oap/backup-file-extension` already ends in `.gz` or `.zst`, the command
   compresses its own output. It is stored as is, and both annotations are
   ignored.
-- zstd has four encoder presets, and a level selects the nearest one: `1`–`2`
-  fastest, `3`–`6` default, `7`–`10` better, `11`–`22` best. Levels inside one
-  group produce the same output.
+- High zstd levels are slow and need much memory in the upload container:
+  about 4 MiB at level `3`, 25 MiB at `10`, 90 MiB at `19`, 200 MiB at `20` and
+  850 MiB at `22`.
 - You can change the codec at any time. Backups made with another codec,
   or with none, stay in the folder and count towards
   `oap/backup-retention-keep-last` together with the new ones.
@@ -690,7 +690,8 @@ Deployment notes:
 - The service needs little memory. The upload container of every backup pod
   does the work: with S3 it keeps one part (`--s3_part_size`, 64 MiB) in memory,
   plus the buffers of the compressor (small for gzip and for zstd at its
-  default level, up to hundreds of MiB for the highest zstd levels).
+  default level, up to hundreds of MiB for the highest zstd levels, see
+  [Compression](#compression)).
 - Set `terminationGracePeriodSeconds` above `--shutdown_timeout`.
 
 ## Migration from exec mode
@@ -764,19 +765,36 @@ existing backups are pruned as before.
 ## Docker
 
 ```sh
-docker build -t oap-backup .
+docker build --build-arg VERSION=<tag> -t oap-backup:<tag> .
+```
+
+The build also checks the format, runs clippy and all tests, and fails if one of
+them does (`ci/build.sh`). It reports to TeamCity with service messages. Pass a
+new `VERSION` in every TeamCity build: otherwise Docker may reuse the cached
+checks, and the build shows no tests.
+
+| Build argument | Default | Description |
+|---|---|---|
+| `VERSION` | `dev` | Names the build in the log. |
+| `TARGET_CPU` | `x86-64` | `-C target-cpu` of the binary, e.g. `x86-64-v3` for Haswell and newer. Not used for arm64. |
+
+An arm64 image is optional, and its build has not been tested to the end yet. On
+an x86-64 machine the whole build is emulated: it takes hours and much memory.
+
+```sh
+docker buildx build --platform linux/arm64 -t oap-backup:<tag>-arm64 .
 ```
 
 Outside a cluster, oap-backup uses `$KUBECONFIG` / `~/.kube/config`, which is
 handy for local runs:
 
 ```sh
-FTP_PASSWORD=... go run . --ftp_addr=localhost:21 --ftp_user=backup --namespace=dev --loglevel=debug
+FTP_PASSWORD=... cargo run -- --sidecar_image=oap-backup:<tag> --ftp_addr=localhost:21 --ftp_user=backup --namespace=dev --loglevel=debug
 ```
 
 ## Logging
 
-Structured logs (`log/slog`, text) go to stderr. Every backup line carries
+Structured logs (`key=value` text) go to stderr. Every backup line carries
 `target=<namespace>/<pod>` and `folder=...`.
 
 - `info`: startup configuration, schedule changes (with `next_run`), backup
@@ -790,14 +808,16 @@ Structured logs (`log/slog`, text) go to stderr. Every backup line carries
 ## Development
 
 ```sh
-go build ./...
-go vet ./...
-gofmt -l .
-go test ./...
-go test -race ./...            # needs cgo (e.g. in the golang:1.26 container)
+cargo build
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
 
-Storage integration tests (build tag `integration`) run against real servers:
+The tests compare the output with `tests/golden`: pod manifests, log lines, CLI
+tables, help texts and more, as the former Go version of oap-backup wrote them.
+
+The storage tests are ignored by default, because they need real servers:
 
 ```sh
 docker run -d --name ftp -p 2121:21 -p 21000-21010:21000-21010 -e USERS="one|1234" -e ADDRESS=localhost delfer/alpine-ftp-server
@@ -805,12 +825,12 @@ docker run -d --name s3 -p 8333:8333 chrislusf/seaweedfs server -s3 -dir=/data
 
 OAP_TEST_FTP_ADDR=localhost:2121 OAP_TEST_FTP_USER=one OAP_TEST_FTP_PASSWORD=1234 OAP_TEST_FTP_FOLDER=/ftp/one/backups \
 OAP_TEST_S3_ENDPOINT=localhost:8333 \
-go test -tags integration ./internal/storage/
+cargo test --test storage -- --ignored
 ```
 
-The tests of the protocol between the two containers of a partitioned backup use
-named pipes and a real `sh`, so they run only on Linux or macOS. On Windows:
+In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` first, or it rewrites `/data`
+and `/ftp/...`.
 
-```sh
-docker run --rm -v "$PWD:/src" -w /src golang:1.26 go test -race ./...
-```
+The tests of the protocol between the two containers of a partitioned backup
+(`tests/sidecar_loop.rs`) use named pipes and a real `sh`, so they run only on
+Linux or macOS. On Windows, `docker build .` runs them with all the others.

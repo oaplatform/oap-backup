@@ -1,0 +1,1331 @@
+[
+ {
+  "kind": "list",
+  "input": {
+   "targets": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     }
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "pg-0",
+      "Container": "main",
+      "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "0 */6 * * *",
+      "FileFolder": "db/pg",
+      "FileExtension": ".sql",
+      "RetentionKeepLast": 7,
+      "ExternalImage": "postgres:17",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "gzip",
+      "CompressionLevel": 0
+     },
+     "next_run": "2026-11-24T18:00:00.0000005Z",
+     "running": false,
+     "last_run": {
+      "seq": 3,
+      "trigger": "schedule",
+      "started": "2026-11-24T09:00:00.0000005Z",
+      "finished": "2026-11-24T09:01:10.0000005Z",
+      "files": 1,
+      "size_bytes": 3145728
+     }
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     }
+    }
+   ],
+   "invalid": [
+    {
+     "key": "db/broken",
+     "error": "missing required annotation oap/backup-file-folder"
+    },
+    {
+     "key": "db/b",
+     "error": "x"
+    }
+   ]
+  },
+  "json": "{\n  \"targets\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"pg-0\",\n        \"Container\": \"main\",\n        \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"0 */6 * * *\",\n        \"FileFolder\": \"db/pg\",\n        \"FileExtension\": \".sql\",\n        \"RetentionKeepLast\": 7,\n        \"ExternalImage\": \"postgres:17\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"gzip\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n      \"running\": false,\n      \"last_run\": {\n        \"seq\": 3,\n        \"trigger\": \"schedule\",\n        \"started\": \"2026-11-24T09:00:00.0000005Z\",\n        \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n        \"files\": 1,\n        \"size_bytes\": 3145728\n      }\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    }\n  ],\n  \"invalid\": [\n    {\n      \"key\": \"db/broken\",\n      \"error\": \"missing required annotation oap/backup-file-folder\"\n    },\n    {\n      \"key\": \"db/b\",\n      \"error\": \"x\"\n    }\n  ]\n}\n",
+  "text": "TARGET                  STATUS     MODE    SCHEDULE                        NEXT RUN  LAST RUN         FOLDER\nanalytics/clickhouse-0  running    parts   CRON_TZ=Europe/Kyiv 15 3 * * *  in 2d2h   failed 1d5h ago  ch\ndb/pg-0                 scheduled  single  0 */6 * * *                     in 6h0m   ok 2h58m ago     db/pg\ndb/київ-0               running    single  @every 90m                      in 0s     failed 9s ago    x\n\nINVALID (skipped)  ERROR\ndb/broken          missing required annotation oap/backup-file-folder\ndb/b               x\n"
+ },
+ {
+  "kind": "list",
+  "input": {
+   "targets": [
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "pg-0",
+      "Container": "main",
+      "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "0 */6 * * *",
+      "FileFolder": "db/pg",
+      "FileExtension": ".sql",
+      "RetentionKeepLast": 7,
+      "ExternalImage": "postgres:17",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "gzip",
+      "CompressionLevel": 0
+     },
+     "next_run": "2026-11-24T18:00:00.0000005Z",
+     "running": false,
+     "last_run": {
+      "seq": 3,
+      "trigger": "schedule",
+      "started": "2026-11-24T09:00:00.0000005Z",
+      "finished": "2026-11-24T09:01:10.0000005Z",
+      "files": 1,
+      "size_bytes": 3145728
+     }
+    }
+   ],
+   "invalid": []
+  },
+  "json": "{\n  \"targets\": [\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"pg-0\",\n        \"Container\": \"main\",\n        \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"0 */6 * * *\",\n        \"FileFolder\": \"db/pg\",\n        \"FileExtension\": \".sql\",\n        \"RetentionKeepLast\": 7,\n        \"ExternalImage\": \"postgres:17\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"gzip\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n      \"running\": false,\n      \"last_run\": {\n        \"seq\": 3,\n        \"trigger\": \"schedule\",\n        \"started\": \"2026-11-24T09:00:00.0000005Z\",\n        \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n        \"files\": 1,\n        \"size_bytes\": 3145728\n      }\n    }\n  ],\n  \"invalid\": []\n}\n",
+  "text": "TARGET   STATUS     MODE    SCHEDULE     NEXT RUN  LAST RUN      FOLDER\ndb/pg-0  scheduled  single  0 */6 * * *  in 6h0m   ok 2h58m ago  db/pg\n"
+ },
+ {
+  "kind": "list",
+  "input": {
+   "targets": [],
+   "invalid": [
+    {
+     "key": "db/broken",
+     "error": "missing required annotation oap/backup-file-folder"
+    },
+    {
+     "key": "db/b",
+     "error": "x"
+    }
+   ]
+  },
+  "json": "{\n  \"targets\": [],\n  \"invalid\": [\n    {\n      \"key\": \"db/broken\",\n      \"error\": \"missing required annotation oap/backup-file-folder\"\n    },\n    {\n      \"key\": \"db/b\",\n      \"error\": \"x\"\n    }\n  ]\n}\n",
+  "text": "INVALID (skipped)  ERROR\ndb/broken          missing required annotation oap/backup-file-folder\ndb/b               x\n"
+ },
+ {
+  "kind": "list",
+  "input": {
+   "targets": [],
+   "invalid": []
+  },
+  "json": "{\n  \"targets\": [],\n  \"invalid\": []\n}\n",
+  "text": "No pods with the oap/backup-command annotation were found.\n"
+ },
+ {
+  "kind": "detail",
+  "input": {
+   "target": {
+    "Namespace": "db",
+    "Pod": "pg-0",
+    "Container": "main",
+    "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+    "CommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Schedule": "0 */6 * * *",
+    "FileFolder": "db/pg",
+    "FileExtension": ".sql",
+    "RetentionKeepLast": 7,
+    "ExternalImage": "postgres:17",
+    "Parts": false,
+    "PartsCommand": "",
+    "PartsCommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Compression": "gzip",
+    "CompressionLevel": 0
+   },
+   "next_run": "2026-11-24T18:00:00.0000005Z",
+   "running": false,
+   "last_run": {
+    "seq": 3,
+    "trigger": "schedule",
+    "started": "2026-11-24T09:00:00.0000005Z",
+    "finished": "2026-11-24T09:01:10.0000005Z",
+    "files": 1,
+    "size_bytes": 3145728
+   },
+   "storage": {
+    "location": "s3://b/p (endpoint e)",
+    "folders": [
+     {
+      "folder": "db/pg",
+      "files": [
+       {
+        "name": "notes.txt",
+        "size_bytes": 10,
+        "modified": "2026-11-24T11:00:00.0000005Z",
+        "backup": false
+       },
+       {
+        "name": "backup-20261124000000.sql.gz.tmp",
+        "size_bytes": 5000,
+        "backup": false,
+        "unfinished": true
+       },
+       {
+        "name": "backup-20261124000000.sql.gz",
+        "size_bytes": 3145728,
+        "backup": true,
+        "timestamp": "2026-11-24T00:00:00Z"
+       },
+       {
+        "name": "backup-x.sql",
+        "size_bytes": 1024,
+        "backup": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "json": "{\n  \"target\": {\n    \"Namespace\": \"db\",\n    \"Pod\": \"pg-0\",\n    \"Container\": \"main\",\n    \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n    \"CommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Schedule\": \"0 */6 * * *\",\n    \"FileFolder\": \"db/pg\",\n    \"FileExtension\": \".sql\",\n    \"RetentionKeepLast\": 7,\n    \"ExternalImage\": \"postgres:17\",\n    \"Parts\": false,\n    \"PartsCommand\": \"\",\n    \"PartsCommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Compression\": \"gzip\",\n    \"CompressionLevel\": 0\n  },\n  \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n  \"running\": false,\n  \"last_run\": {\n    \"seq\": 3,\n    \"trigger\": \"schedule\",\n    \"started\": \"2026-11-24T09:00:00.0000005Z\",\n    \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n    \"files\": 1,\n    \"size_bytes\": 3145728\n  },\n  \"storage\": {\n    \"location\": \"s3://b/p (endpoint e)\",\n    \"folders\": [\n      {\n        \"folder\": \"db/pg\",\n        \"files\": [\n          {\n            \"name\": \"notes.txt\",\n            \"size_bytes\": 10,\n            \"modified\": \"2026-11-24T11:00:00.0000005Z\",\n            \"backup\": false\n          },\n          {\n            \"name\": \"backup-20261124000000.sql.gz.tmp\",\n            \"size_bytes\": 5000,\n            \"backup\": false,\n            \"unfinished\": true\n          },\n          {\n            \"name\": \"backup-20261124000000.sql.gz\",\n            \"size_bytes\": 3145728,\n            \"backup\": true,\n            \"timestamp\": \"2026-11-24T00:00:00Z\"\n          },\n          {\n            \"name\": \"backup-x.sql\",\n            \"size_bytes\": 1024,\n            \"backup\": true\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+  "text": "Target:       db/pg-0\nStatus:       scheduled\nMode:         single\nContainer:    main\nImage:        postgres:17\nCommand:      pg_dumpall \\ -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e\nSchedule:     0 */6 * * *\nNext run:     2026-11-24 18:00:00 UTC (in 6h0m)\nFolder:       db/pg\nExtension:    .sql\nCompression:  gzip (default level)\nKeep last:    7\nLast run:     ok, 2h58m ago (schedule, started 2026-11-24 09:00:00 UTC, took 1m10s, uploaded 1 file, 3.0 MiB)\nStorage:      s3://b/p (endpoint e)\n\ndb/pg: 2 backups, 3.0 MiB, newest 2026-11-24 00:00:00 UTC\n  FILE                              BACKUP TIME              SIZE     NOTE\n  notes.txt                         -                        10 B     not a backup file: the next run deletes it\n  backup-20261124000000.sql.gz.tmp  -                        4.9 KiB  unfinished upload: deleted if it stays unfinished\n  backup-20261124000000.sql.gz      2026-11-24 00:00:00 UTC  3.0 MiB  \n  backup-x.sql                      -                        1.0 KiB  \n"
+ },
+ {
+  "kind": "detail",
+  "input": {
+   "target": {
+    "Namespace": "db",
+    "Pod": "pg-0",
+    "Container": "main",
+    "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+    "CommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Schedule": "0 */6 * * *",
+    "FileFolder": "db/pg",
+    "FileExtension": ".sql",
+    "RetentionKeepLast": 7,
+    "ExternalImage": "postgres:17",
+    "Parts": false,
+    "PartsCommand": "",
+    "PartsCommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Compression": "gzip",
+    "CompressionLevel": 0
+   },
+   "next_run": "2026-11-24T18:00:00.0000005Z",
+   "running": false,
+   "last_run": {
+    "seq": 3,
+    "trigger": "schedule",
+    "started": "2026-11-24T09:00:00.0000005Z",
+    "finished": "2026-11-24T09:01:10.0000005Z",
+    "files": 1,
+    "size_bytes": 3145728
+   },
+   "storage": {
+    "location": "s3://b/p (endpoint e)",
+    "folders": [
+     {
+      "folder": "db/pg",
+      "files": []
+     }
+    ]
+   }
+  },
+  "json": "{\n  \"target\": {\n    \"Namespace\": \"db\",\n    \"Pod\": \"pg-0\",\n    \"Container\": \"main\",\n    \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n    \"CommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Schedule\": \"0 */6 * * *\",\n    \"FileFolder\": \"db/pg\",\n    \"FileExtension\": \".sql\",\n    \"RetentionKeepLast\": 7,\n    \"ExternalImage\": \"postgres:17\",\n    \"Parts\": false,\n    \"PartsCommand\": \"\",\n    \"PartsCommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Compression\": \"gzip\",\n    \"CompressionLevel\": 0\n  },\n  \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n  \"running\": false,\n  \"last_run\": {\n    \"seq\": 3,\n    \"trigger\": \"schedule\",\n    \"started\": \"2026-11-24T09:00:00.0000005Z\",\n    \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n    \"files\": 1,\n    \"size_bytes\": 3145728\n  },\n  \"storage\": {\n    \"location\": \"s3://b/p (endpoint e)\",\n    \"folders\": [\n      {\n        \"folder\": \"db/pg\",\n        \"files\": []\n      }\n    ]\n  }\n}\n",
+  "text": "Target:       db/pg-0\nStatus:       scheduled\nMode:         single\nContainer:    main\nImage:        postgres:17\nCommand:      pg_dumpall \\ -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e\nSchedule:     0 */6 * * *\nNext run:     2026-11-24 18:00:00 UTC (in 6h0m)\nFolder:       db/pg\nExtension:    .sql\nCompression:  gzip (default level)\nKeep last:    7\nLast run:     ok, 2h58m ago (schedule, started 2026-11-24 09:00:00 UTC, took 1m10s, uploaded 1 file, 3.0 MiB)\nStorage:      s3://b/p (endpoint e)\n\ndb/pg: no files\n"
+ },
+ {
+  "kind": "detail",
+  "input": {
+   "target": {
+    "Namespace": "analytics",
+    "Pod": "clickhouse-0",
+    "Container": "ch",
+    "Command": "",
+    "CommandFrom": {
+     "Kind": "configmap",
+     "Name": "s",
+     "Field": "dump.sh"
+    },
+    "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+    "FileFolder": "ch",
+    "FileExtension": ".tar",
+    "RetentionKeepLast": 2,
+    "ExternalImage": "ch:26",
+    "Parts": true,
+    "PartsCommand": "list\n  parts",
+    "PartsCommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Compression": "zstd",
+    "CompressionLevel": 19
+   },
+   "next_run": "2026-11-26T16:00:00.0000005+02:00",
+   "running": true,
+   "current_run": {
+    "trigger": "manual",
+    "triggered": "2026-11-24T11:59:15.0000005Z",
+    "started": "2026-11-24T11:59:20.0000005Z",
+    "progress": {
+     "uploaded_bytes": 5368709120,
+     "files_uploaded": 3
+    }
+   },
+   "last_run": {
+    "seq": 4,
+    "trigger": "manual",
+    "started": "2026-11-23T06:00:00.0000005Z",
+    "finished": "2026-11-23T07:00:00.0000005Z",
+    "error": "part a: boom\npart b: boom",
+    "files": 0,
+    "size_bytes": 0
+   },
+   "storage": {
+    "location": "s3://b/p (endpoint e)",
+    "folders": [
+     {
+      "part": "p1",
+      "folder": "ch/p1",
+      "files": [
+       {
+        "name": "backup-20261124000000.sql.gz",
+        "size_bytes": 3145728,
+        "backup": true,
+        "timestamp": "2026-11-24T00:00:00Z"
+       }
+      ]
+     },
+     {
+      "part": "p2",
+      "folder": "ch/p2",
+      "files": []
+     }
+    ]
+   }
+  },
+  "json": "{\n  \"target\": {\n    \"Namespace\": \"analytics\",\n    \"Pod\": \"clickhouse-0\",\n    \"Container\": \"ch\",\n    \"Command\": \"\",\n    \"CommandFrom\": {\n      \"Kind\": \"configmap\",\n      \"Name\": \"s\",\n      \"Field\": \"dump.sh\"\n    },\n    \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n    \"FileFolder\": \"ch\",\n    \"FileExtension\": \".tar\",\n    \"RetentionKeepLast\": 2,\n    \"ExternalImage\": \"ch:26\",\n    \"Parts\": true,\n    \"PartsCommand\": \"list\\n  parts\",\n    \"PartsCommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Compression\": \"zstd\",\n    \"CompressionLevel\": 19\n  },\n  \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n  \"running\": true,\n  \"current_run\": {\n    \"trigger\": \"manual\",\n    \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n    \"started\": \"2026-11-24T11:59:20.0000005Z\",\n    \"progress\": {\n      \"uploaded_bytes\": 5368709120,\n      \"files_uploaded\": 3\n    }\n  },\n  \"last_run\": {\n    \"seq\": 4,\n    \"trigger\": \"manual\",\n    \"started\": \"2026-11-23T06:00:00.0000005Z\",\n    \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n    \"error\": \"part a: boom\\npart b: boom\",\n    \"files\": 0,\n    \"size_bytes\": 0\n  },\n  \"storage\": {\n    \"location\": \"s3://b/p (endpoint e)\",\n    \"folders\": [\n      {\n        \"part\": \"p1\",\n        \"folder\": \"ch/p1\",\n        \"files\": [\n          {\n            \"name\": \"backup-20261124000000.sql.gz\",\n            \"size_bytes\": 3145728,\n            \"backup\": true,\n            \"timestamp\": \"2026-11-24T00:00:00Z\"\n          }\n        ]\n      },\n      {\n        \"part\": \"p2\",\n        \"folder\": \"ch/p2\",\n        \"files\": []\n      }\n    ]\n  }\n}\n",
+  "text": "Target:         analytics/clickhouse-0\nStatus:         running\nMode:           parts\nContainer:      ch\nImage:          ch:26\nParts command:  list parts\nCommand:        configmap s/dump.sh\nSchedule:       CRON_TZ=Europe/Kyiv 15 3 * * *\nNext run:       2026-11-26 16:00:00 +0200 (in 2d2h)\nFolder:         ch\nExtension:      .tar\nCompression:    zstd (level 19)\nKeep last:      2\nLast run:       failed, 1d5h ago (manual, started 2026-11-23 06:00:00 UTC, took 1h0m, uploaded nothing)\nLast error:     part a: boom part b: boom\nStorage:        s3://b/p (endpoint e)\n\nParts on the storage: 2 (1 backup, 3.0 MiB)\n\nPart p1\nch/p1: 1 backup, 3.0 MiB, newest 2026-11-24 00:00:00 UTC\n  FILE                          BACKUP TIME              SIZE     NOTE\n  backup-20261124000000.sql.gz  2026-11-24 00:00:00 UTC  3.0 MiB  \n\nPart p2\nch/p2: no files\n"
+ },
+ {
+  "kind": "detail",
+  "input": {
+   "target": {
+    "Namespace": "analytics",
+    "Pod": "clickhouse-0",
+    "Container": "ch",
+    "Command": "",
+    "CommandFrom": {
+     "Kind": "configmap",
+     "Name": "s",
+     "Field": "dump.sh"
+    },
+    "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+    "FileFolder": "ch",
+    "FileExtension": ".tar",
+    "RetentionKeepLast": 2,
+    "ExternalImage": "ch:26",
+    "Parts": true,
+    "PartsCommand": "list\n  parts",
+    "PartsCommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Compression": "zstd",
+    "CompressionLevel": 19
+   },
+   "next_run": "2026-11-26T16:00:00.0000005+02:00",
+   "running": true,
+   "current_run": {
+    "trigger": "manual",
+    "triggered": "2026-11-24T11:59:15.0000005Z",
+    "started": "2026-11-24T11:59:20.0000005Z",
+    "progress": {
+     "uploaded_bytes": 5368709120,
+     "files_uploaded": 3
+    }
+   },
+   "last_run": {
+    "seq": 4,
+    "trigger": "manual",
+    "started": "2026-11-23T06:00:00.0000005Z",
+    "finished": "2026-11-23T07:00:00.0000005Z",
+    "error": "part a: boom\npart b: boom",
+    "files": 0,
+    "size_bytes": 0
+   },
+   "storage": {
+    "location": "s3://b/p (endpoint e)",
+    "folders": []
+   }
+  },
+  "json": "{\n  \"target\": {\n    \"Namespace\": \"analytics\",\n    \"Pod\": \"clickhouse-0\",\n    \"Container\": \"ch\",\n    \"Command\": \"\",\n    \"CommandFrom\": {\n      \"Kind\": \"configmap\",\n      \"Name\": \"s\",\n      \"Field\": \"dump.sh\"\n    },\n    \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n    \"FileFolder\": \"ch\",\n    \"FileExtension\": \".tar\",\n    \"RetentionKeepLast\": 2,\n    \"ExternalImage\": \"ch:26\",\n    \"Parts\": true,\n    \"PartsCommand\": \"list\\n  parts\",\n    \"PartsCommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Compression\": \"zstd\",\n    \"CompressionLevel\": 19\n  },\n  \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n  \"running\": true,\n  \"current_run\": {\n    \"trigger\": \"manual\",\n    \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n    \"started\": \"2026-11-24T11:59:20.0000005Z\",\n    \"progress\": {\n      \"uploaded_bytes\": 5368709120,\n      \"files_uploaded\": 3\n    }\n  },\n  \"last_run\": {\n    \"seq\": 4,\n    \"trigger\": \"manual\",\n    \"started\": \"2026-11-23T06:00:00.0000005Z\",\n    \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n    \"error\": \"part a: boom\\npart b: boom\",\n    \"files\": 0,\n    \"size_bytes\": 0\n  },\n  \"storage\": {\n    \"location\": \"s3://b/p (endpoint e)\",\n    \"folders\": []\n  }\n}\n",
+  "text": "Target:         analytics/clickhouse-0\nStatus:         running\nMode:           parts\nContainer:      ch\nImage:          ch:26\nParts command:  list parts\nCommand:        configmap s/dump.sh\nSchedule:       CRON_TZ=Europe/Kyiv 15 3 * * *\nNext run:       2026-11-26 16:00:00 +0200 (in 2d2h)\nFolder:         ch\nExtension:      .tar\nCompression:    zstd (level 19)\nKeep last:      2\nLast run:       failed, 1d5h ago (manual, started 2026-11-23 06:00:00 UTC, took 1h0m, uploaded nothing)\nLast error:     part a: boom part b: boom\nStorage:        s3://b/p (endpoint e)\n\nNo parts on the storage yet.\n"
+ },
+ {
+  "kind": "detail",
+  "input": {
+   "target": {
+    "Namespace": "db",
+    "Pod": "київ-0",
+    "Container": "main",
+    "Command": "dump",
+    "CommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Schedule": "@every 90m",
+    "FileFolder": "x",
+    "FileExtension": ".gz",
+    "RetentionKeepLast": 1,
+    "ExternalImage": "i",
+    "Parts": false,
+    "PartsCommand": "",
+    "PartsCommandFrom": {
+     "Kind": "",
+     "Name": "",
+     "Field": ""
+    },
+    "Compression": "none",
+    "CompressionLevel": 0
+   },
+   "next_run": "0001-01-01T00:00:00Z",
+   "running": true,
+   "current_run": {
+    "trigger": "schedule",
+    "triggered": "2026-11-24T11:59:55.0000005Z"
+   },
+   "last_run": {
+    "seq": 5,
+    "trigger": "manual",
+    "started": "2026-11-24T11:59:50.0000005Z",
+    "finished": "2026-11-24T11:59:51.0000005Z",
+    "error": "x",
+    "files": 0,
+    "size_bytes": 0
+   },
+   "storage": {
+    "location": "ftp://u@h:21/",
+    "folders": [],
+    "error": "ftp is down"
+   }
+  },
+  "json": "{\n  \"target\": {\n    \"Namespace\": \"db\",\n    \"Pod\": \"київ-0\",\n    \"Container\": \"main\",\n    \"Command\": \"dump\",\n    \"CommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Schedule\": \"@every 90m\",\n    \"FileFolder\": \"x\",\n    \"FileExtension\": \".gz\",\n    \"RetentionKeepLast\": 1,\n    \"ExternalImage\": \"i\",\n    \"Parts\": false,\n    \"PartsCommand\": \"\",\n    \"PartsCommandFrom\": {\n      \"Kind\": \"\",\n      \"Name\": \"\",\n      \"Field\": \"\"\n    },\n    \"Compression\": \"none\",\n    \"CompressionLevel\": 0\n  },\n  \"next_run\": \"0001-01-01T00:00:00Z\",\n  \"running\": true,\n  \"current_run\": {\n    \"trigger\": \"schedule\",\n    \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n  },\n  \"last_run\": {\n    \"seq\": 5,\n    \"trigger\": \"manual\",\n    \"started\": \"2026-11-24T11:59:50.0000005Z\",\n    \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n    \"error\": \"x\",\n    \"files\": 0,\n    \"size_bytes\": 0\n  },\n  \"storage\": {\n    \"location\": \"ftp://u@h:21/\",\n    \"folders\": [],\n    \"error\": \"ftp is down\"\n  }\n}\n",
+  "text": "Target:       db/київ-0\nStatus:       running\nMode:         single\nContainer:    main\nImage:        i\nCommand:      dump\nSchedule:     @every 90m\nNext run:     0001-01-01 00:00:00 UTC (in 0s)\nFolder:       x\nExtension:    .gz\nCompression:  none (the command output is already compressed)\nKeep last:    1\nLast run:     failed, 9s ago (manual, started 2026-11-24 11:59:50 UTC, took 1s, uploaded nothing)\nLast error:   x\nStorage:      ftp://u@h:21/\n\nStorage could not be read: ftp is down\n"
+ },
+ {
+  "kind": "status",
+  "lines": 15,
+  "input": {
+   "scheduled": 3,
+   "invalid": 2,
+   "in_progress": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": [
+      {
+       "seq": 1,
+       "time": "2026-11-24T11:59:21.0000005Z",
+       "level": "INFO",
+       "text": "line a"
+      },
+      {
+       "seq": 2,
+       "time": "2026-11-24T11:59:22.0000005Z",
+       "level": "WARN",
+       "text": "line b"
+      },
+      {
+       "seq": 3,
+       "time": "2026-11-24T11:59:23.0000005Z",
+       "level": "ERROR",
+       "text": "line c  "
+      },
+      {
+       "seq": 4,
+       "time": "2026-11-24T11:59:24.0000005Z",
+       "level": "INFO",
+       "text": "line d"
+      }
+     ]
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": []
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     }
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     }
+    }
+   ],
+   "next": {
+    "target": {
+     "Namespace": "db",
+     "Pod": "pg-0",
+     "Container": "main",
+     "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+     "CommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Schedule": "0 */6 * * *",
+     "FileFolder": "db/pg",
+     "FileExtension": ".sql",
+     "RetentionKeepLast": 7,
+     "ExternalImage": "postgres:17",
+     "Parts": false,
+     "PartsCommand": "",
+     "PartsCommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Compression": "gzip",
+     "CompressionLevel": 0
+    },
+    "next_run": "2026-11-24T18:00:00.0000005Z",
+    "running": false,
+    "last_run": {
+     "seq": 3,
+     "trigger": "schedule",
+     "started": "2026-11-24T09:00:00.0000005Z",
+     "finished": "2026-11-24T09:01:10.0000005Z",
+     "files": 1,
+     "size_bytes": 3145728
+    }
+   }
+  },
+  "json": "{\n  \"scheduled\": 3,\n  \"invalid\": 2,\n  \"in_progress\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": [\n        {\n          \"seq\": 1,\n          \"time\": \"2026-11-24T11:59:21.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line a\"\n        },\n        {\n          \"seq\": 2,\n          \"time\": \"2026-11-24T11:59:22.0000005Z\",\n          \"level\": \"WARN\",\n          \"text\": \"line b\"\n        },\n        {\n          \"seq\": 3,\n          \"time\": \"2026-11-24T11:59:23.0000005Z\",\n          \"level\": \"ERROR\",\n          \"text\": \"line c  \"\n        },\n        {\n          \"seq\": 4,\n          \"time\": \"2026-11-24T11:59:24.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line d\"\n        }\n      ]\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": []\n    }\n  ],\n  \"failed\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    }\n  ],\n  \"next\": {\n    \"target\": {\n      \"Namespace\": \"db\",\n      \"Pod\": \"pg-0\",\n      \"Container\": \"main\",\n      \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n      \"CommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Schedule\": \"0 */6 * * *\",\n      \"FileFolder\": \"db/pg\",\n      \"FileExtension\": \".sql\",\n      \"RetentionKeepLast\": 7,\n      \"ExternalImage\": \"postgres:17\",\n      \"Parts\": false,\n      \"PartsCommand\": \"\",\n      \"PartsCommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Compression\": \"gzip\",\n      \"CompressionLevel\": 0\n    },\n    \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n    \"running\": false,\n    \"last_run\": {\n      \"seq\": 3,\n      \"trigger\": \"schedule\",\n      \"started\": \"2026-11-24T09:00:00.0000005Z\",\n      \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n      \"files\": 1,\n      \"size_bytes\": 3145728\n    }\n  }\n}\n",
+  "text": "Backups:          3 scheduled, 2 invalid, 2 in progress\nNext run:         db/pg-0 in 6h0m (schedule 0 */6 * * *)\nLast run failed:  analytics/clickhouse-0, 1d5h ago: part a: boom part b: boom\n                  db/київ-0, 9s ago: x\n\nBackup in progress: analytics/clickhouse-0\n  State:          running for 40s\n  Trigger:        manual, at 2026-11-24 11:59:15 UTC\n  Uploaded:       5.0 GiB (3 files done)\n  Mode:           parts\n  Container:      ch\n  Image:          ch:26\n  Parts command:  list parts\n  Command:        configmap s/dump.sh\n  Folder:         ch\n  Compression:    zstd (level 19)\n  Previous run:   failed, 1d5h ago (manual, started 2026-11-23 06:00:00 UTC, took 1h0m, uploaded nothing)\n  Log:\n    11:59:21 INFO  line a\n    11:59:22 WARN  line b\n    11:59:23 ERROR line c\n    11:59:24 INFO  line d\n\nBackup in progress: db/київ-0\n  State:         queued for 5s, waiting for a free slot (--max_concurrent of the service)\n  Trigger:       schedule, at 2026-11-24 11:59:55 UTC\n  Mode:          single\n  Container:     main\n  Image:         i\n  Command:       dump\n  Folder:        x\n  Compression:   none (the command output is already compressed)\n  Previous run:  failed, 9s ago (manual, started 2026-11-24 11:59:50 UTC, took 1s, uploaded nothing)\n  Log: no lines yet\n"
+ },
+ {
+  "kind": "status",
+  "lines": 2,
+  "input": {
+   "scheduled": 3,
+   "invalid": 2,
+   "in_progress": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": [
+      {
+       "seq": 1,
+       "time": "2026-11-24T11:59:21.0000005Z",
+       "level": "INFO",
+       "text": "line a"
+      },
+      {
+       "seq": 2,
+       "time": "2026-11-24T11:59:22.0000005Z",
+       "level": "WARN",
+       "text": "line b"
+      },
+      {
+       "seq": 3,
+       "time": "2026-11-24T11:59:23.0000005Z",
+       "level": "ERROR",
+       "text": "line c  "
+      },
+      {
+       "seq": 4,
+       "time": "2026-11-24T11:59:24.0000005Z",
+       "level": "INFO",
+       "text": "line d"
+      }
+     ]
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": []
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     }
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     }
+    }
+   ],
+   "next": {
+    "target": {
+     "Namespace": "db",
+     "Pod": "pg-0",
+     "Container": "main",
+     "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+     "CommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Schedule": "0 */6 * * *",
+     "FileFolder": "db/pg",
+     "FileExtension": ".sql",
+     "RetentionKeepLast": 7,
+     "ExternalImage": "postgres:17",
+     "Parts": false,
+     "PartsCommand": "",
+     "PartsCommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Compression": "gzip",
+     "CompressionLevel": 0
+    },
+    "next_run": "2026-11-24T18:00:00.0000005Z",
+    "running": false,
+    "last_run": {
+     "seq": 3,
+     "trigger": "schedule",
+     "started": "2026-11-24T09:00:00.0000005Z",
+     "finished": "2026-11-24T09:01:10.0000005Z",
+     "files": 1,
+     "size_bytes": 3145728
+    }
+   }
+  },
+  "json": "{\n  \"scheduled\": 3,\n  \"invalid\": 2,\n  \"in_progress\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": [\n        {\n          \"seq\": 1,\n          \"time\": \"2026-11-24T11:59:21.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line a\"\n        },\n        {\n          \"seq\": 2,\n          \"time\": \"2026-11-24T11:59:22.0000005Z\",\n          \"level\": \"WARN\",\n          \"text\": \"line b\"\n        },\n        {\n          \"seq\": 3,\n          \"time\": \"2026-11-24T11:59:23.0000005Z\",\n          \"level\": \"ERROR\",\n          \"text\": \"line c  \"\n        },\n        {\n          \"seq\": 4,\n          \"time\": \"2026-11-24T11:59:24.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line d\"\n        }\n      ]\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": []\n    }\n  ],\n  \"failed\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    }\n  ],\n  \"next\": {\n    \"target\": {\n      \"Namespace\": \"db\",\n      \"Pod\": \"pg-0\",\n      \"Container\": \"main\",\n      \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n      \"CommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Schedule\": \"0 */6 * * *\",\n      \"FileFolder\": \"db/pg\",\n      \"FileExtension\": \".sql\",\n      \"RetentionKeepLast\": 7,\n      \"ExternalImage\": \"postgres:17\",\n      \"Parts\": false,\n      \"PartsCommand\": \"\",\n      \"PartsCommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Compression\": \"gzip\",\n      \"CompressionLevel\": 0\n    },\n    \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n    \"running\": false,\n    \"last_run\": {\n      \"seq\": 3,\n      \"trigger\": \"schedule\",\n      \"started\": \"2026-11-24T09:00:00.0000005Z\",\n      \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n      \"files\": 1,\n      \"size_bytes\": 3145728\n    }\n  }\n}\n",
+  "text": "Backups:          3 scheduled, 2 invalid, 2 in progress\nNext run:         db/pg-0 in 6h0m (schedule 0 */6 * * *)\nLast run failed:  analytics/clickhouse-0, 1d5h ago: part a: boom part b: boom\n                  db/київ-0, 9s ago: x\n\nBackup in progress: analytics/clickhouse-0\n  State:          running for 40s\n  Trigger:        manual, at 2026-11-24 11:59:15 UTC\n  Uploaded:       5.0 GiB (3 files done)\n  Mode:           parts\n  Container:      ch\n  Image:          ch:26\n  Parts command:  list parts\n  Command:        configmap s/dump.sh\n  Folder:         ch\n  Compression:    zstd (level 19)\n  Previous run:   failed, 1d5h ago (manual, started 2026-11-23 06:00:00 UTC, took 1h0m, uploaded nothing)\n  Log (last 2 of 4 lines):\n    11:59:23 ERROR line c\n    11:59:24 INFO  line d\n\nBackup in progress: db/київ-0\n  State:         queued for 5s, waiting for a free slot (--max_concurrent of the service)\n  Trigger:       schedule, at 2026-11-24 11:59:55 UTC\n  Mode:          single\n  Container:     main\n  Image:         i\n  Command:       dump\n  Folder:        x\n  Compression:   none (the command output is already compressed)\n  Previous run:  failed, 9s ago (manual, started 2026-11-24 11:59:50 UTC, took 1s, uploaded nothing)\n  Log: no lines yet\n"
+ },
+ {
+  "kind": "status",
+  "input": {
+   "scheduled": 3,
+   "invalid": 2,
+   "in_progress": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": [
+      {
+       "seq": 1,
+       "time": "2026-11-24T11:59:21.0000005Z",
+       "level": "INFO",
+       "text": "line a"
+      },
+      {
+       "seq": 2,
+       "time": "2026-11-24T11:59:22.0000005Z",
+       "level": "WARN",
+       "text": "line b"
+      },
+      {
+       "seq": 3,
+       "time": "2026-11-24T11:59:23.0000005Z",
+       "level": "ERROR",
+       "text": "line c  "
+      },
+      {
+       "seq": 4,
+       "time": "2026-11-24T11:59:24.0000005Z",
+       "level": "INFO",
+       "text": "line d"
+      }
+     ]
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     },
+     "log": []
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "Namespace": "analytics",
+      "Pod": "clickhouse-0",
+      "Container": "ch",
+      "Command": "",
+      "CommandFrom": {
+       "Kind": "configmap",
+       "Name": "s",
+       "Field": "dump.sh"
+      },
+      "Schedule": "CRON_TZ=Europe/Kyiv 15 3 * * *",
+      "FileFolder": "ch",
+      "FileExtension": ".tar",
+      "RetentionKeepLast": 2,
+      "ExternalImage": "ch:26",
+      "Parts": true,
+      "PartsCommand": "list\n  parts",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "zstd",
+      "CompressionLevel": 19
+     },
+     "next_run": "2026-11-26T16:00:00.0000005+02:00",
+     "running": true,
+     "current_run": {
+      "trigger": "manual",
+      "triggered": "2026-11-24T11:59:15.0000005Z",
+      "started": "2026-11-24T11:59:20.0000005Z",
+      "progress": {
+       "uploaded_bytes": 5368709120,
+       "files_uploaded": 3
+      }
+     },
+     "last_run": {
+      "seq": 4,
+      "trigger": "manual",
+      "started": "2026-11-23T06:00:00.0000005Z",
+      "finished": "2026-11-23T07:00:00.0000005Z",
+      "error": "part a: boom\npart b: boom",
+      "files": 0,
+      "size_bytes": 0
+     }
+    },
+    {
+     "target": {
+      "Namespace": "db",
+      "Pod": "київ-0",
+      "Container": "main",
+      "Command": "dump",
+      "CommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Schedule": "@every 90m",
+      "FileFolder": "x",
+      "FileExtension": ".gz",
+      "RetentionKeepLast": 1,
+      "ExternalImage": "i",
+      "Parts": false,
+      "PartsCommand": "",
+      "PartsCommandFrom": {
+       "Kind": "",
+       "Name": "",
+       "Field": ""
+      },
+      "Compression": "none",
+      "CompressionLevel": 0
+     },
+     "next_run": "0001-01-01T00:00:00Z",
+     "running": true,
+     "current_run": {
+      "trigger": "schedule",
+      "triggered": "2026-11-24T11:59:55.0000005Z"
+     },
+     "last_run": {
+      "seq": 5,
+      "trigger": "manual",
+      "started": "2026-11-24T11:59:50.0000005Z",
+      "finished": "2026-11-24T11:59:51.0000005Z",
+      "error": "x",
+      "files": 0,
+      "size_bytes": 0
+     }
+    }
+   ],
+   "next": {
+    "target": {
+     "Namespace": "db",
+     "Pod": "pg-0",
+     "Container": "main",
+     "Command": "pg_dumpall \\\n  -U \"$USER\" \u003e /dev/stdout \u0026\u0026 echo \u003cok\u003e",
+     "CommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Schedule": "0 */6 * * *",
+     "FileFolder": "db/pg",
+     "FileExtension": ".sql",
+     "RetentionKeepLast": 7,
+     "ExternalImage": "postgres:17",
+     "Parts": false,
+     "PartsCommand": "",
+     "PartsCommandFrom": {
+      "Kind": "",
+      "Name": "",
+      "Field": ""
+     },
+     "Compression": "gzip",
+     "CompressionLevel": 0
+    },
+    "next_run": "2026-11-24T18:00:00.0000005Z",
+    "running": false,
+    "last_run": {
+     "seq": 3,
+     "trigger": "schedule",
+     "started": "2026-11-24T09:00:00.0000005Z",
+     "finished": "2026-11-24T09:01:10.0000005Z",
+     "files": 1,
+     "size_bytes": 3145728
+    }
+   }
+  },
+  "json": "{\n  \"scheduled\": 3,\n  \"invalid\": 2,\n  \"in_progress\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": [\n        {\n          \"seq\": 1,\n          \"time\": \"2026-11-24T11:59:21.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line a\"\n        },\n        {\n          \"seq\": 2,\n          \"time\": \"2026-11-24T11:59:22.0000005Z\",\n          \"level\": \"WARN\",\n          \"text\": \"line b\"\n        },\n        {\n          \"seq\": 3,\n          \"time\": \"2026-11-24T11:59:23.0000005Z\",\n          \"level\": \"ERROR\",\n          \"text\": \"line c  \"\n        },\n        {\n          \"seq\": 4,\n          \"time\": \"2026-11-24T11:59:24.0000005Z\",\n          \"level\": \"INFO\",\n          \"text\": \"line d\"\n        }\n      ]\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      },\n      \"log\": []\n    }\n  ],\n  \"failed\": [\n    {\n      \"target\": {\n        \"Namespace\": \"analytics\",\n        \"Pod\": \"clickhouse-0\",\n        \"Container\": \"ch\",\n        \"Command\": \"\",\n        \"CommandFrom\": {\n          \"Kind\": \"configmap\",\n          \"Name\": \"s\",\n          \"Field\": \"dump.sh\"\n        },\n        \"Schedule\": \"CRON_TZ=Europe/Kyiv 15 3 * * *\",\n        \"FileFolder\": \"ch\",\n        \"FileExtension\": \".tar\",\n        \"RetentionKeepLast\": 2,\n        \"ExternalImage\": \"ch:26\",\n        \"Parts\": true,\n        \"PartsCommand\": \"list\\n  parts\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"zstd\",\n        \"CompressionLevel\": 19\n      },\n      \"next_run\": \"2026-11-26T16:00:00.0000005+02:00\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"manual\",\n        \"triggered\": \"2026-11-24T11:59:15.0000005Z\",\n        \"started\": \"2026-11-24T11:59:20.0000005Z\",\n        \"progress\": {\n          \"uploaded_bytes\": 5368709120,\n          \"files_uploaded\": 3\n        }\n      },\n      \"last_run\": {\n        \"seq\": 4,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-23T06:00:00.0000005Z\",\n        \"finished\": \"2026-11-23T07:00:00.0000005Z\",\n        \"error\": \"part a: boom\\npart b: boom\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    },\n    {\n      \"target\": {\n        \"Namespace\": \"db\",\n        \"Pod\": \"київ-0\",\n        \"Container\": \"main\",\n        \"Command\": \"dump\",\n        \"CommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Schedule\": \"@every 90m\",\n        \"FileFolder\": \"x\",\n        \"FileExtension\": \".gz\",\n        \"RetentionKeepLast\": 1,\n        \"ExternalImage\": \"i\",\n        \"Parts\": false,\n        \"PartsCommand\": \"\",\n        \"PartsCommandFrom\": {\n          \"Kind\": \"\",\n          \"Name\": \"\",\n          \"Field\": \"\"\n        },\n        \"Compression\": \"none\",\n        \"CompressionLevel\": 0\n      },\n      \"next_run\": \"0001-01-01T00:00:00Z\",\n      \"running\": true,\n      \"current_run\": {\n        \"trigger\": \"schedule\",\n        \"triggered\": \"2026-11-24T11:59:55.0000005Z\"\n      },\n      \"last_run\": {\n        \"seq\": 5,\n        \"trigger\": \"manual\",\n        \"started\": \"2026-11-24T11:59:50.0000005Z\",\n        \"finished\": \"2026-11-24T11:59:51.0000005Z\",\n        \"error\": \"x\",\n        \"files\": 0,\n        \"size_bytes\": 0\n      }\n    }\n  ],\n  \"next\": {\n    \"target\": {\n      \"Namespace\": \"db\",\n      \"Pod\": \"pg-0\",\n      \"Container\": \"main\",\n      \"Command\": \"pg_dumpall \\\\\\n  -U \\\"$USER\\\" \\u003e /dev/stdout \\u0026\\u0026 echo \\u003cok\\u003e\",\n      \"CommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Schedule\": \"0 */6 * * *\",\n      \"FileFolder\": \"db/pg\",\n      \"FileExtension\": \".sql\",\n      \"RetentionKeepLast\": 7,\n      \"ExternalImage\": \"postgres:17\",\n      \"Parts\": false,\n      \"PartsCommand\": \"\",\n      \"PartsCommandFrom\": {\n        \"Kind\": \"\",\n        \"Name\": \"\",\n        \"Field\": \"\"\n      },\n      \"Compression\": \"gzip\",\n      \"CompressionLevel\": 0\n    },\n    \"next_run\": \"2026-11-24T18:00:00.0000005Z\",\n    \"running\": false,\n    \"last_run\": {\n      \"seq\": 3,\n      \"trigger\": \"schedule\",\n      \"started\": \"2026-11-24T09:00:00.0000005Z\",\n      \"finished\": \"2026-11-24T09:01:10.0000005Z\",\n      \"files\": 1,\n      \"size_bytes\": 3145728\n    }\n  }\n}\n",
+  "text": "Backups:          3 scheduled, 2 invalid, 2 in progress\nNext run:         db/pg-0 in 6h0m (schedule 0 */6 * * *)\nLast run failed:  analytics/clickhouse-0, 1d5h ago: part a: boom part b: boom\n                  db/київ-0, 9s ago: x\n\nBackup in progress: analytics/clickhouse-0\n  State:          running for 40s\n  Trigger:        manual, at 2026-11-24 11:59:15 UTC\n  Uploaded:       5.0 GiB (3 files done)\n  Mode:           parts\n  Container:      ch\n  Image:          ch:26\n  Parts command:  list parts\n  Command:        configmap s/dump.sh\n  Folder:         ch\n  Compression:    zstd (level 19)\n  Previous run:   failed, 1d5h ago (manual, started 2026-11-23 06:00:00 UTC, took 1h0m, uploaded nothing)\n\nBackup in progress: db/київ-0\n  State:         queued for 5s, waiting for a free slot (--max_concurrent of the service)\n  Trigger:       schedule, at 2026-11-24 11:59:55 UTC\n  Mode:          single\n  Container:     main\n  Image:         i\n  Command:       dump\n  Folder:        x\n  Compression:   none (the command output is already compressed)\n  Previous run:  failed, 9s ago (manual, started 2026-11-24 11:59:50 UTC, took 1s, uploaded nothing)\n"
+ },
+ {
+  "kind": "status",
+  "lines": 15,
+  "input": {
+   "scheduled": 0,
+   "invalid": 0,
+   "in_progress": [],
+   "failed": []
+  },
+  "json": "{\n  \"scheduled\": 0,\n  \"invalid\": 0,\n  \"in_progress\": [],\n  \"failed\": []\n}\n",
+  "text": "Backups:  0 scheduled, 0 invalid, 0 in progress\n\nNo backup in progress.\n"
+ },
+ {
+  "kind": "status",
+  "lines": 2,
+  "input": {
+   "scheduled": 0,
+   "invalid": 0,
+   "in_progress": [],
+   "failed": []
+  },
+  "json": "{\n  \"scheduled\": 0,\n  \"invalid\": 0,\n  \"in_progress\": [],\n  \"failed\": []\n}\n",
+  "text": "Backups:  0 scheduled, 0 invalid, 0 in progress\n\nNo backup in progress.\n"
+ },
+ {
+  "kind": "status",
+  "input": {
+   "scheduled": 0,
+   "invalid": 0,
+   "in_progress": [],
+   "failed": []
+  },
+  "json": "{\n  \"scheduled\": 0,\n  \"invalid\": 0,\n  \"in_progress\": [],\n  \"failed\": []\n}\n",
+  "text": "Backups:  0 scheduled, 0 invalid, 0 in progress\n\nNo backup in progress.\n"
+ }
+]

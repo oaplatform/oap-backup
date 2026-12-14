@@ -1,0 +1,83 @@
+[
+ {
+  "input": "",
+  "parts": []
+ },
+ {
+  "input": "# header\np1=SKIP # unchanged\n\n p-2.x = 20261105101500 \r\n",
+  "parts": [
+   "p1=SKIP",
+   "p-2.x=20261105101500"
+  ]
+ },
+ {
+  "input": "p1",
+  "error": "line 1: \"p1\" is not \u003cpart\u003e=\u003cYYYYMMDDHHMMSS\u003e or \u003cpart\u003e=SKIP",
+  "parts": []
+ },
+ {
+  "input": "p1=",
+  "error": "line 1: part \"p1\": timestamp \"\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "p1=skip",
+  "error": "line 1: part \"p1\": timestamp \"skip\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "p1=20261305000000",
+  "error": "line 1: part \"p1\": timestamp \"20261305000000\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "p1=2026110510150",
+  "error": "line 1: part \"p1\": timestamp \"2026110510150\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "a/b=SKIP",
+  "error": "line 1: invalid part id \"a/b\" (allowed: letters, digits, '.', '_', '-')",
+  "parts": []
+ },
+ {
+  "input": "..=SKIP",
+  "error": "line 1: invalid part id \"..\" (allowed: letters, digits, '.', '_', '-')",
+  "parts": []
+ },
+ {
+  "input": "$(x)=SKIP",
+  "error": "line 1: invalid part id \"$(x)\" (allowed: letters, digits, '.', '_', '-')",
+  "parts": []
+ },
+ {
+  "input": "=SKIP",
+  "error": "line 1: invalid part id \"\" (allowed: letters, digits, '.', '_', '-')",
+  "parts": []
+ },
+ {
+  "input": "p1=SKIP\np1=SKIP",
+  "error": "line 2: part \"p1\" listed twice",
+  "parts": []
+ },
+ {
+  "input": "a=20260229000000",
+  "error": "line 1: part \"a\": timestamp \"20260229000000\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "a=20240229235959\nb=20241231236000",
+  "error": "line 2: part \"b\": timestamp \"20241231236000\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ },
+ {
+  "input": "ü=SKIP",
+  "error": "line 1: invalid part id \"ü\" (allowed: letters, digits, '.', '_', '-')",
+  "parts": []
+ },
+ {
+  "input": "a = b = c",
+  "error": "line 1: part \"a\": timestamp \"b = c\" is not YYYYMMDDHHMMSS",
+  "parts": []
+ }
+]

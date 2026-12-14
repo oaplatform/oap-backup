@@ -1,0 +1,110 @@
+[
+ {
+  "value": "",
+  "quoted": "\"\"",
+  "line": "level=WARN msg=\"\" target=a/b k=\"\"",
+  "text": " k=\"\""
+ },
+ {
+  "value": "plain",
+  "quoted": "\"plain\"",
+  "line": "level=WARN msg=plain target=a/b k=plain",
+  "text": "plain k=plain"
+ },
+ {
+  "value": "two words",
+  "quoted": "\"two words\"",
+  "line": "level=WARN msg=\"two words\" target=a/b k=\"two words\"",
+  "text": "two words k=\"two words\""
+ },
+ {
+  "value": "a=b",
+  "quoted": "\"a=b\"",
+  "line": "level=WARN msg=\"a=b\" target=a/b k=\"a=b\"",
+  "text": "a=b k=\"a=b\""
+ },
+ {
+  "value": "q\"q",
+  "quoted": "\"q\\\"q\"",
+  "line": "level=WARN msg=\"q\\\"q\" target=a/b k=\"q\\\"q\"",
+  "text": "q\"q k=\"q\\\"q\""
+ },
+ {
+  "value": "back\\slash",
+  "quoted": "\"back\\\\slash\"",
+  "line": "level=WARN msg=back\\slash target=a/b k=back\\slash",
+  "text": "back\\slash k=back\\slash"
+ },
+ {
+  "value": "tab\tnew\nline\r",
+  "quoted": "\"tab\\tnew\\nline\\r\"",
+  "line": "level=WARN msg=\"tab\\tnew\\nline\\r\" target=a/b k=\"tab\\tnew\\nline\\r\"",
+  "text": "tab\tnew\nline\r k=\"tab\\tnew\\nline\\r\""
+ },
+ {
+  "value": "Київ",
+  "quoted": "\"Київ\"",
+  "line": "level=WARN msg=Київ target=a/b k=Київ",
+  "text": "Київ k=Київ"
+ },
+ {
+  "value": " nbsp",
+  "quoted": "\"\\u00a0nbsp\"",
+  "line": "level=WARN msg=\"\\u00a0nbsp\" target=a/b k=\"\\u00a0nbsp\"",
+  "text": " nbsp k= nbsp"
+ },
+ {
+  "value": "\u0001",
+  "quoted": "\"\\x01\\x7f\"",
+  "line": "level=WARN msg=\"\\x01\\x7f\" target=a/b k=\"\\x01\\x7f\"",
+  "text": "\u0001 k=\u0001"
+ },
+ {
+  "value": "emoji 🙂",
+  "quoted": "\"emoji 🙂\"",
+  "line": "level=WARN msg=\"emoji 🙂\" target=a/b k=\"emoji 🙂\"",
+  "text": "emoji 🙂 k=\"emoji 🙂\""
+ },
+ {
+  "value": "🙂",
+  "quoted": "\"🙂\"",
+  "line": "level=WARN msg=🙂 target=a/b k=🙂",
+  "text": "🙂 k=🙂"
+ },
+ {
+  "value": "\u2028",
+  "quoted": "\"\\u2028\"",
+  "line": "level=WARN msg=\"\\u2028\" target=a/b k=\"\\u2028\"",
+  "text": "\u2028 k=\u2028"
+ },
+ {
+  "value": "\u003chtml\u003e\u0026",
+  "quoted": "\"\u003chtml\u003e\u0026\"",
+  "line": "level=WARN msg=\u003chtml\u003e\u0026 target=a/b k=\u003chtml\u003e\u0026",
+  "text": "\u003chtml\u003e\u0026 k=\u003chtml\u003e\u0026"
+ },
+ {
+  "value": "a/b:c,d;e{f}[g]",
+  "quoted": "\"a/b:c,d;e{f}[g]\"",
+  "line": "level=WARN msg=a/b:c,d;e{f}[g] target=a/b k=a/b:c,d;e{f}[g]",
+  "text": "a/b:c,d;e{f}[g] k=a/b:c,d;e{f}[g]"
+ },
+ {
+  "value": "﻿bom",
+  "quoted": "\"\\ufeffbom\"",
+  "line": "level=WARN msg=\"\\ufeffbom\" target=a/b k=\"\\ufeffbom\"",
+  "text": "﻿bom k=﻿bom"
+ },
+ {
+  "value": "́",
+  "quoted": "\"́\"",
+  "line": "level=WARN msg=́ target=a/b k=́",
+  "text": "́ k=́"
+ },
+ {
+  "value": "\\ \"",
+  "quoted": "\"\\\\ \\\"\"",
+  "line": "level=WARN msg=\"\\\\ \\\"\" target=a/b k=\"\\\\ \\\"\"",
+  "text": "\\ \" k=\"\\\\ \\\"\""
+ }
+]

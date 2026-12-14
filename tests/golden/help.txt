@@ -1,0 +1,69 @@
+oap-backup backs up Kubernetes pods that are annotated with oap/backup-*.
+The commands below talk to a running oap-backup service.
+
+Usage:
+  oap-backup list [-o table|json]
+      Backups that oap-backup detected: every pod with oap/backup-command,
+      including the ones skipped because of invalid annotations.
+
+  oap-backup describe <namespace>/<pod> [-o table|json]
+      Everything about one backup: annotations, schedule, last run and the
+      files on the backup storage.
+
+  oap-backup status [--lines 15] [-o table|json]
+      What oap-backup is doing now. For every backup in progress: how long
+      it has been running (or that it is queued), its settings and the last
+      lines of its log.
+
+  oap-backup refresh [-o table|json]
+      Rescan the pods now, instead of waiting for the next periodic scan
+      (--refresh of the service), and list the result. Use it after you
+      changed a pod's oap/backup-* annotations.
+
+  oap-backup run <namespace>/<pod> [--wait] [--timeout 30m]
+  oap-backup run --all [--wait] [--timeout 30m]
+      Start a backup now. With --wait, print the backup's log while it
+      runs, wait until it finishes and exit 1 if it failed.
+
+Common flags:
+  --server URL   address of the oap-backup service
+                 (default $OAP_BACKUP_SERVER, else http://localhost:9090)
+
+Without a command, oap-backup runs the service; see oap-backup --help.
+
+Service (this is what the Deployment runs):
+  oap-backup --sidecar_image=<oap-backup image> --storage=ftp --ftp_addr=<host:port> [flags]
+  oap-backup --sidecar_image=<oap-backup image> --storage=s3 --s3_endpoint=<host[:port]> --s3_bucket=<bucket> [flags]
+
+Service flags:
+  --backup_timeout duration    timeout of a single backup attempt (backup command and upload); with oap/backup-parts: of listing the parts and of every part (default 1h0m0s)
+  --default_schedule string    cron schedule for pods without the oap/backup-schedule annotation (default @daily)
+  --ftp_addr string            ftp: server address host:port
+  --ftp_folder string          ftp: root folder for backups (default /)
+  --ftp_timeout duration       ftp: dial/command timeout (default 30s)
+  --ftp_tls                    ftp: use explicit TLS (AUTH TLS)
+  --ftp_user string            ftp: user name (password from $FTP_PASSWORD)
+  --helper_timeout duration    how long to wait for the containers of a backup pod to start (default 2m0s)
+  --loglevel string            log level: debug, info, warn, or error (default info)
+  --max_concurrent int         maximum number of backups running at the same time (default 2)
+  --metrics_port int           TCP port for /metrics, /healthz and /run (default 9090)
+  --namespace string           only discover pods in this namespace (default: all namespaces)
+  --refresh duration           how often to re-list pods and reconcile backup schedules (default 1m0s)
+  --retries int                how many times a failed backup is retried (default 2)
+  --retry_delay duration       delay between backup retries (default 5m0s)
+  --s3_bucket string           s3: bucket name
+  --s3_endpoint string         s3: endpoint host[:port], e.g. s3.amazonaws.com or minio:9000
+  --s3_insecure                s3: use plain HTTP instead of HTTPS
+  --s3_part_size MiB           s3: part size of uploads in MiB; every running backup keeps one part in memory, and a file can have 10000 parts (default 64)
+  --s3_prefix string           s3: key prefix (root folder) for backups
+  --s3_region string           s3: region (optional)
+  --shutdown_timeout duration  on SIGTERM, how long running backups may finish before they are cancelled (default 30s)
+  --sidecar_image string       oap-backup image for the backup pods, where it uploads the output of the backup command (required)
+  --stale_upload_age duration  delete unfinished uploads (ftp: .tmp files, s3: multipart uploads) older than this; must exceed --backup_timeout (default 48h0m0s)
+  --storage string             backup storage backend: ftp or s3 (default ftp)
+  --timezone string            default time zone for cron schedules (IANA name, e.g. Europe/Kyiv) (default UTC)
+
+Environment:
+  FTP_PASSWORD                   FTP password
+  S3_ACCESS_KEY, S3_SECRET_KEY   S3 static credentials
+  OAP_BACKUP_SERVER              default --server of the commands

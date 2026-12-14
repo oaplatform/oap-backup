@@ -38,6 +38,7 @@ import (
 	"oap-backup/internal/progress"
 	"oap-backup/internal/runlog"
 	"oap-backup/internal/scheduler"
+	"oap-backup/internal/sidecar"
 	"oap-backup/internal/storage"
 )
 
@@ -52,6 +53,9 @@ func main() {
 		os.Exit(2)
 	case helpRequested(args):
 		writeHelp(os.Stdout)
+	case args[0] == sidecar.Command:
+		// Not in the help: only the service runs it, in sidecar pods.
+		os.Exit(sidecar.Main(args[1:], os.Getenv))
 	case cli.IsCommand(args[0]):
 		os.Exit(cli.New(os.Getenv, os.Stdout, os.Stderr).Run(args))
 	default:
@@ -128,24 +132,22 @@ func serve(args []string) {
 		logger.Error("cannot create storage", "error", err)
 		os.Exit(1)
 	}
-	if err := os.MkdirAll(cfg.TmpDir, 0o700); err != nil {
-		logger.Error("cannot create --tmp_dir", "tmp_dir", cfg.TmpDir, "error", err)
-		os.Exit(1)
-	}
 
 	m := metrics.New()
 	helpers := &kube.Helpers{Client: client, Timeout: cfg.HelperTimeout}
+	sidecars := &kube.Sidecars{Helpers: helpers, Image: cfg.SidecarImage, Config: cfg}
 	runner := &backup.Runner{
-		Exec:          &kube.RemoteExecutor{Config: restCfg, Client: client},
-		Helpers:       helpers,
-		Scripts:       &kube.Scripts{Client: client},
-		Storage:       store,
-		Metrics:       m,
-		Logger:        logger,
-		TmpDir:        cfg.TmpDir,
-		Retries:       cfg.Retries,
-		RetryDelay:    cfg.RetryDelay,
-		BackupTimeout: cfg.BackupTimeout,
+		Exec:           &kube.RemoteExecutor{Config: restCfg, Client: client},
+		Helpers:        helpers,
+		Scripts:        &kube.Scripts{Client: client},
+		Sidecars:       sidecars,
+		Storage:        store,
+		Metrics:        m,
+		Logger:         logger,
+		Retries:        cfg.Retries,
+		RetryDelay:     cfg.RetryDelay,
+		BackupTimeout:  cfg.BackupTimeout,
+		StaleUploadAge: cfg.StaleUploadAge,
 	}
 	mgr := &scheduler.Manager{
 		Client:          client,
@@ -156,6 +158,7 @@ func serve(args []string) {
 		MaxConcurrent:   cfg.MaxConcurrent,
 		ShutdownTimeout: cfg.ShutdownTimeout,
 		Runner:          jobRunner{runner},
+		Check:           sidecars.Check,
 		Metrics:         m,
 		Logger:          logger,
 	}
@@ -170,7 +173,8 @@ func serve(args []string) {
 		"retries", cfg.Retries,
 		"retry_delay", cfg.RetryDelay,
 		"backup_timeout", cfg.BackupTimeout,
-		"tmp_dir", cfg.TmpDir,
+		"stale_upload_age", cfg.StaleUploadAge,
+		"sidecar_image", cfg.SidecarImage,
 		"metrics_port", cfg.MetricsPort,
 		"loglevel", cfg.LogLevel,
 	)

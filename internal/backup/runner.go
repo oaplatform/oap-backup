@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -18,7 +18,9 @@ import (
 	"oap-backup/internal/humanize"
 	"oap-backup/internal/kube"
 	"oap-backup/internal/metrics"
+	"oap-backup/internal/pipeline"
 	"oap-backup/internal/progress"
+	"oap-backup/internal/sidecar"
 	"oap-backup/internal/storage"
 )
 
@@ -34,6 +36,13 @@ type ScriptResolver interface {
 	Resolve(ctx context.Context, namespace string, ref annotations.Ref) (string, error)
 }
 
+// SidecarRunner runs the backup of a target in sidecar mode (implemented by
+// kube.Sidecars): it stores the output of t's command as file name in t's
+// folder. uploaded is called with the number of bytes sent so far.
+type SidecarRunner interface {
+	Run(ctx context.Context, t annotations.Target, name string, log *slog.Logger, uploaded func(total int64)) (sidecar.Result, error)
+}
+
 // Runner executes backups. All fields except Metrics and Now are required;
 // Scripts only for targets whose commands are scripts in a ConfigMap or
 // Secret.
@@ -45,10 +54,17 @@ type Runner struct {
 	Metrics *metrics.Metrics
 	Logger  *slog.Logger
 
-	TmpDir        string
+	// Sidecars runs the backups of targets in sidecar mode; nil if that
+	// mode is not configured.
+	Sidecars SidecarRunner
+
 	Retries       int
 	RetryDelay    time.Duration
 	BackupTimeout time.Duration
+	// StaleUploadAge is how old an unfinished upload must be for pruning to
+	// delete it. Younger ones may belong to a backup that is still running,
+	// e.g. of another target with the same folder.
+	StaleUploadAge time.Duration
 
 	// Now returns the current time; defaults to time.Now.
 	Now func() time.Time
@@ -90,8 +106,11 @@ func (r *Runner) Run(ctx context.Context, t annotations.Target, tracker *progres
 	ctx = progress.NewContext(ctx, tracker)
 
 	attempt := r.attempt
-	if t.Parts {
+	switch {
+	case t.Parts:
 		attempt = r.partsAttempt
+	case t.Sidecar():
+		attempt = r.sidecarAttempt
 	}
 	res, backupErr := r.withRetries(ctx, log, func() (Result, error) {
 		tracker.Reset()
@@ -235,74 +254,73 @@ func (r *Runner) startHelper(ctx context.Context, t annotations.Target, env []co
 }
 
 // backupTo execs command in namespace t.Namespace, pod execPod, container
-// execContainer, writes its stdout (compressed with t.Codec, unless t's
-// extension says it already is) to a temp file, and uploads the file as
-// <dir>/<name>. The temp file is always removed. display is what the log
-// shows instead of command.
+// execContainer and streams its stdout (compressed with t.Codec, unless t's
+// extension says it already is) to the storage as <dir>/<name>. The file is
+// stored only if the command succeeded and its whole output arrived. display
+// is what the log shows instead of command.
 func (r *Runner) backupTo(ctx context.Context, t annotations.Target, dir, name, command, display, execPod, execContainer string, log *slog.Logger) (Result, error) {
 	log.Info("running backup command", "pod", execPod, "container", execContainer, "command", display,
 		"dir", dir, "file", name)
 
-	f, err := os.CreateTemp(r.TmpDir, "oap-backup-*-"+name)
-	if err != nil {
-		return Result{}, fmt.Errorf("creating temp file: %w", err)
-	}
-	defer os.Remove(f.Name())
-	defer f.Close()
-
-	var out io.Writer = f
-	compressor, err := newCompressor(f, t.Codec(), t.CompressionLevel)
-	if err != nil {
-		return Result{}, err
-	}
-	if compressor != nil {
-		out = compressor
-	}
-	stderr := &lineLogger{log: log, pod: execPod}
-
-	execErr := r.Exec.Exec(ctx, t.Namespace, execPod, execContainer, []string{"sh", "-c", command}, out, stderr)
-	stderr.Flush()
-	if execErr != nil {
-		var exitErr *kube.ExitError
-		if errors.As(execErr, &exitErr) {
-			return Result{}, fmt.Errorf("backup command exited with code %d", exitErr.Code)
-		}
-		return Result{}, fmt.Errorf("exec backup command: %w", execErr)
-	}
-	if compressor != nil {
-		if err := compressor.Close(); err != nil {
-			return Result{}, fmt.Errorf("finishing %s stream: %w", t.Codec(), err)
-		}
-	}
-	if err := f.Close(); err != nil {
-		return Result{}, fmt.Errorf("writing temp file: %w", err)
-	}
-	info, err := os.Stat(f.Name())
-	if err != nil {
-		return Result{}, err
-	}
-	log.Info("backup file written", "file", name, "size", humanize.Bytes(info.Size()))
-
 	tracker := progress.FromContext(ctx)
-	tracker.StartUpload(info.Size())
-	location, err := r.Storage.Upload(ctx, dir, name, f.Name(), tracker.AddUploaded)
+	tracker.StartUpload()
+	file := pipeline.File{Dir: dir, Name: name, Codec: t.Codec(), Level: t.CompressionLevel}
+	location, size, err := pipeline.Store(ctx, r.Storage, file, tracker.AddUploaded, func(ctx context.Context, out io.Writer) error {
+		stderr := &lineLogger{log: log, pod: execPod}
+		err := r.execChecked(ctx, t.Namespace, execPod, execContainer, command, out, stderr)
+		stderr.Flush()
+		var exitErr *kube.ExitError
+		switch {
+		case errors.As(err, &exitErr):
+			return fmt.Errorf("backup command exited with code %d", exitErr.Code)
+		case err != nil:
+			return fmt.Errorf("exec backup command: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("upload: %w", err)
+		return Result{}, err
 	}
-	tracker.FileDone()
-	return Result{FileName: name, SizeBytes: info.Size(), Location: location, Files: 1}, nil
+	tracker.FileDone(size)
+	return Result{FileName: name, SizeBytes: size, Location: location, Files: 1}, nil
+}
+
+// sidecarAttempt runs one backup in sidecar mode, bounded by BackupTimeout:
+// a pod runs the backup command and uploads its output by itself.
+func (r *Runner) sidecarAttempt(ctx context.Context, t annotations.Target, log *slog.Logger) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.BackupTimeout)
+	defer cancel()
+	if r.Sidecars == nil {
+		return Result{}, errors.New("sidecar mode is not configured")
+	}
+
+	name := t.FileName(r.now())
+	log.Info("running backup in a sidecar pod", "image", t.ExternalImage, "command", t.CommandDisplay(),
+		"dir", t.FileFolder, "file", name)
+	tracker := progress.FromContext(ctx)
+	tracker.StartUpload()
+	res, err := r.Sidecars.Run(ctx, t, name, log, tracker.SetUploaded)
+	if err != nil {
+		return Result{}, err
+	}
+	tracker.FileDone(res.SizeBytes)
+	return Result{FileName: name, SizeBytes: res.SizeBytes, Location: res.Location, Files: 1}, nil
 }
 
 // lineLogger logs each line written to it (the backup command's stderr).
 type lineLogger struct {
 	log *slog.Logger
 	pod string
+	// mu: after a cancelled exec its output may still be arriving.
+	mu  sync.Mutex
 	buf []byte
 }
 
 const maxLine = 16 << 10
 
 func (l *lineLogger) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.buf = append(l.buf, p...)
 	for {
 		i := bytes.IndexByte(l.buf, '\n')
@@ -320,6 +338,8 @@ func (l *lineLogger) Write(p []byte) (int, error) {
 
 // Flush logs a trailing line without a newline.
 func (l *lineLogger) Flush() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if len(l.buf) > 0 {
 		l.emit(l.buf)
 		l.buf = nil

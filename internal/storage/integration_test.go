@@ -9,14 +9,18 @@
 package storage
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -36,15 +40,14 @@ func exercise(t *testing.T, s Storage) {
 		t.Fatalf("List(missing) = %v, %v; want empty, nil", names, err)
 	}
 
-	local := filepath.Join(t.TempDir(), "x")
-	if err := os.WriteFile(local, []byte("backup-bytes"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	for _, n := range []string{"backup-1.sql.gz", "backup-2.sql.gz"} {
 		var sent int64
-		loc, err := s.Upload(ctx, dir, n, local, func(n int64) { sent += n })
+		loc, size, err := s.Upload(ctx, dir, n, strings.NewReader("backup-bytes"), func(n int64) { sent += n })
 		if err != nil {
 			t.Fatalf("Upload %s: %v", n, err)
+		}
+		if size != int64(len("backup-bytes")) {
+			t.Errorf("Upload %s = %d bytes, want %d", n, size, len("backup-bytes"))
 		}
 		if sent != int64(len("backup-bytes")) {
 			t.Errorf("Upload %s reported %d bytes sent, want %d", n, sent, len("backup-bytes"))
@@ -76,23 +79,21 @@ func exercise(t *testing.T, s Storage) {
 	}
 
 	// A nil progress callback is allowed.
-	if _, err := s.Upload(ctx, dir, "backup-2.sql.gz", local, nil); err != nil {
+	if _, _, err := s.Upload(ctx, dir, "backup-2.sql.gz", strings.NewReader("backup-bytes"), nil); err != nil {
 		t.Fatalf("Upload without progress: %v", err)
 	}
 
 	// Uploading the same name again replaces the file, and no temporary
 	// file (FTP uploads as <name>.tmp and renames) is left behind.
-	bigger := filepath.Join(t.TempDir(), "y")
-	if err := os.WriteFile(bigger, []byte("backup-bytes, second version"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Upload(ctx, dir, "backup-2.sql.gz", bigger, nil); err != nil {
+	if _, _, err := s.Upload(ctx, dir, "backup-2.sql.gz", strings.NewReader("backup-bytes, second version"), nil); err != nil {
 		t.Fatalf("Upload over an existing file: %v", err)
 	}
 	files, err = s.ListFiles(ctx, dir)
 	if err != nil || len(files) != 1 || files[0].Name != "backup-2.sql.gz" || files[0].Size != int64(len("backup-bytes, second version")) {
 		t.Fatalf("after re-upload ListFiles = %+v, %v; want only the new backup-2.sql.gz", files, err)
 	}
+
+	failedUploads(t, ctx, s, dir)
 
 	// Folders: dir's parent holds exactly one folder; an emptied folder can
 	// be removed and is then no longer listed.
@@ -120,6 +121,55 @@ func exercise(t *testing.T, s Storage) {
 	ccancel()
 	if _, err := s.List(cctx, dir); err == nil {
 		t.Error("List with cancelled context succeeded")
+	}
+}
+
+// failedUploads checks that an upload whose data ends with an error, or that
+// is cancelled, leaves nothing behind and keeps the existing file.
+func failedUploads(t *testing.T, ctx context.Context, s Storage, dir string) {
+	t.Helper()
+	before, err := s.ListFiles(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func(what string) {
+		t.Helper()
+		after, err := s.ListFiles(ctx, dir)
+		if err != nil || len(after) != len(before) || after[0].Name != before[0].Name || after[0].Size != before[0].Size {
+			t.Errorf("%s: files = %+v, %v; want %+v", what, after, err, before)
+		}
+		left, err := s.AbortIncomplete(ctx, dir, time.Now().Add(time.Hour), func(string) bool { return true })
+		if err != nil || len(left) != 0 {
+			t.Errorf("%s: unfinished uploads %v, %v; want none", what, left, err)
+		}
+	}
+
+	broken := errors.New("the command failed")
+	for _, size := range []int{0, 1000, 12 << 20} { // the last one is more than two S3 parts
+		body := io.MultiReader(bytes.NewReader(make([]byte, size)), iotest.ErrReader(broken))
+		if _, _, err := s.Upload(ctx, dir, "backup-2.sql.gz", body, nil); !errors.Is(err, broken) {
+			t.Errorf("Upload of a body that fails after %d bytes: err = %v", size, err)
+		}
+		unchanged(fmt.Sprintf("failure after %d bytes", size))
+	}
+
+	cctx, cancel := context.WithCancel(ctx)
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = pw.Write(make([]byte, 6<<20))
+		cancel()
+		_ = pw.CloseWithError(cctx.Err())
+	}()
+	if _, _, err := s.Upload(cctx, dir, "backup-3.sql.gz", pr, nil); err == nil {
+		t.Error("cancelled Upload succeeded")
+	}
+	unchanged("cancelled")
+
+	if _, size, err := s.Upload(ctx, dir, "empty", strings.NewReader(""), nil); err != nil || size != 0 {
+		t.Errorf("empty Upload = %d, %v", size, err)
+	}
+	if err := s.Delete(ctx, dir, "empty"); err != nil {
+		t.Errorf("the empty file was not stored: %v", err)
 	}
 }
 
@@ -159,9 +209,59 @@ func TestS3Integration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, err := NewS3(config.S3{Endpoint: endpoint, Bucket: bucket, Prefix: "prod", Insecure: true, AccessKey: ak, SecretKey: sk})
+	s, err := NewS3(config.S3{Endpoint: endpoint, Bucket: bucket, Prefix: "prod", Insecure: true, AccessKey: ak, SecretKey: sk, PartSize: 5 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
 	exercise(t, s)
+	abortIncomplete(t, ctx, s)
+}
+
+// abortIncomplete leaves multipart uploads behind, as a killed oap-backup
+// does, and cleans them up.
+func abortIncomplete(t *testing.T, ctx context.Context, s *S3) {
+	t.Helper()
+	dir := "it-mp-" + time.Now().UTC().Format("20060102150405")
+	for _, key := range []string{"a", "p1/b", "p1/deep/c"} {
+		id, err := minio.Core{Client: s.client}.NewMultipartUpload(ctx, s.cfg.Bucket, s.key(dir, key), minio.PutObjectOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (minio.Core{Client: s.client}).PutObjectPart(ctx, s.cfg.Bucket, s.key(dir, key), id, 1,
+			strings.NewReader("part"), 4, minio.PutObjectPartOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := func(string) bool { return true }
+	if len(uploads(ctx, s, s.key(dir, "")+"/")) == 0 && len(uploads(ctx, s, s.key(dir, "a"))) == 1 {
+		// MinIO finds unfinished uploads by their exact key only, so there is
+		// nothing for AbortIncomplete to see. It drops them itself after a day.
+		for _, key := range []string{"a", "p1/b", "p1/deep/c"} {
+			_ = s.client.RemoveIncompleteUpload(ctx, s.cfg.Bucket, s.key(dir, key))
+		}
+		t.Log("the server does not list unfinished uploads by prefix, AbortIncomplete not tested")
+		return
+	}
+	check := func(what string, before time.Time, match func(string) bool, want ...string) {
+		t.Helper()
+		got, err := s.AbortIncomplete(ctx, dir, before, match)
+		sort.Strings(got)
+		if err != nil || strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%s: aborted %v, %v; want %v", what, got, err, want)
+		}
+	}
+	later := time.Now().Add(time.Hour)
+	check("too young", time.Now().Add(-time.Hour), all)
+	check("one selected", later, func(p string) bool { return p == "p1/b" }, "p1/b")
+	check("the rest", later, all, "a", "p1/deep/c")
+	check("none left", later, all)
+}
+
+func uploads(ctx context.Context, s *S3, prefix string) (keys []string) {
+	for up := range s.client.ListIncompleteUploads(ctx, s.cfg.Bucket, prefix, true) {
+		if up.Err == nil {
+			keys = append(keys, up.Key)
+		}
+	}
+	return keys
 }

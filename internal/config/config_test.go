@@ -46,7 +46,7 @@ func TestLoadS3(t *testing.T) {
 	if cfg.Storage != StorageS3 {
 		t.Errorf("Storage = %q, want s3", cfg.Storage)
 	}
-	want := S3{Endpoint: "minio:9000", Bucket: "backups", Prefix: "prod", Insecure: true, AccessKey: "ak", SecretKey: "sk"}
+	want := S3{Endpoint: "minio:9000", Bucket: "backups", Prefix: "prod", Insecure: true, AccessKey: "ak", SecretKey: "sk", PartSize: 64 << 20}
 	if cfg.S3 != want {
 		t.Errorf("S3 = %+v, want %+v", cfg.S3, want)
 	}
@@ -67,6 +67,9 @@ func TestLoadErrors(t *testing.T) {
 		"negative retries":    {"--ftp_addr=x:21", "--retries=-1"},
 		"bad port":            {"--ftp_addr=x:21", "--metrics_port=70000"},
 		"empty schedule":      {"--ftp_addr=x:21", "--default_schedule= "},
+		"small s3 part":       {"--storage=s3", "--s3_endpoint=x", "--s3_bucket=x", "--s3_part_size=4"},
+		"stale = timeout":     {"--ftp_addr=x:21", "--stale_upload_age=1h", "--backup_timeout=1h"},
+		"removed tmp_dir":     {"--ftp_addr=x:21", "--tmp_dir=/tmp"},
 		"extra args":          {"--ftp_addr=x:21", "oops"},
 	}
 	for name, args := range cases {
@@ -94,7 +97,7 @@ func TestUsage(t *testing.T) {
 		t.Errorf("usage must not show false defaults or single-dash flags:\n%s", out)
 	}
 	// Sorted by name.
-	if strings.Index(out, "--backup_timeout") > strings.Index(out, "--tmp_dir") {
+	if strings.Index(out, "--backup_timeout") > strings.Index(out, "--timezone") {
 		t.Errorf("usage is not sorted:\n%s", out)
 	}
 }
@@ -103,6 +106,33 @@ func TestLoadHelp(t *testing.T) {
 	for _, arg := range []string{"-h", "--help"} {
 		if _, err := Load([]string{"--storage=s3", arg}, env(nil)); !errors.Is(err, flag.ErrHelp) {
 			t.Errorf("Load(%s) err = %v, want flag.ErrHelp", arg, err)
+		}
+	}
+}
+
+// The storage flags survive the way through the command line of a sidecar
+// pod, and the credentials are not on it.
+func TestStorageArgs(t *testing.T) {
+	secrets := env(map[string]string{EnvFTPPassword: "pw-secret", EnvS3AccessKey: "ak-secret", EnvS3SecretKey: "sk-secret"})
+	for name, args := range map[string][]string{
+		"ftp": {"--ftp_addr=ftp:21", "--ftp_user=u", "--ftp_folder=/b", "--ftp_tls", "--ftp_timeout=5s"},
+		"s3":  {"--storage=s3", "--s3_endpoint=e", "--s3_bucket=b", "--s3_prefix=p", "--s3_region=r", "--s3_insecure", "--s3_part_size=16"},
+	} {
+		cfg, err := Load(args, secrets)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		rendered := cfg.StorageArgs()
+		if strings.Contains(strings.Join(rendered, " "), "secret") {
+			t.Errorf("%s: credentials in %v", name, rendered)
+		}
+		creds := cfg.StorageSecrets()
+		again, err := Load(rendered, env(creds))
+		if err != nil || again.Storage != cfg.Storage || again.FTP != cfg.FTP || again.S3 != cfg.S3 {
+			t.Errorf("%s: got %+v, %v; want %+v", name, again, err, cfg)
+		}
+		if want := map[string]int{"ftp": 1, "s3": 2}[name]; len(creds) != want {
+			t.Errorf("%s: %d credentials, want %d", name, len(creds), want)
 		}
 	}
 }

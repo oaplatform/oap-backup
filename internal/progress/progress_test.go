@@ -16,28 +16,30 @@ func TestTracker(t *testing.T) {
 	}
 	want("new", 0, 0)
 
-	tr.StartUpload(1000)
+	tr.StartUpload()
 	want("upload started", 0, 0)
 	tr.AddUploaded(400)
 	want("uploading", 400, 0)
-	// A store that resends data cannot push the count over the file size.
+	// A store that resends data pushes the count over the file size, which
+	// FileDone corrects.
 	tr.AddUploaded(900)
-	want("capped", 1000, 0)
-	tr.FileDone()
+	want("resent", 1300, 0)
+	tr.FileDone(1000)
 	want("file done", 1000, 1)
 
 	// A second file adds to the total.
-	tr.StartUpload(50)
-	tr.AddUploaded(20)
+	tr.StartUpload()
+	tr.SetUploaded(10)
+	tr.SetUploaded(20)
 	want("second file", 1020, 1)
-	tr.FileDone()
+	tr.FileDone(50)
 	want("second file done", 1050, 2)
 
 	// A failed upload: the next file does not inherit its partial count.
-	tr.StartUpload(500)
+	tr.StartUpload()
 	tr.AddUploaded(100)
 	want("third file", 1150, 2)
-	tr.StartUpload(10)
+	tr.StartUpload()
 	want("after a failed file", 1050, 2)
 
 	tr.Reset()
@@ -47,9 +49,10 @@ func TestTracker(t *testing.T) {
 func TestNilTracker(t *testing.T) {
 	var tr *Tracker
 	tr.Reset()
-	tr.StartUpload(1)
+	tr.StartUpload()
 	tr.AddUploaded(1)
-	tr.FileDone()
+	tr.SetUploaded(1)
+	tr.FileDone(1)
 	if snap, ok := tr.Snapshot(); ok || snap != (Snapshot{}) {
 		t.Errorf("nil tracker: %+v, %v", snap, ok)
 	}

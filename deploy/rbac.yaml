@@ -21,7 +21,7 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "create", "delete"]
-  # run the backup command (get: WebSocket exec, create: SPDY fallback)
+  # run the backup command (create: SPDY exec, get: WebSocket fallback)
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["get", "create"]
@@ -35,6 +35,16 @@ rules:
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["list"]
+  # oap/backup-mode: sidecar only: pass the storage credentials to the sidecar
+  # pod in a Secret that Kubernetes deletes with the pod. This does not allow
+  # reading or deleting Secrets.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  # oap/backup-mode: sidecar only: log and progress of the backup (optional)
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
   # Scripts in Secrets (oap/backup-command-secret, oap/backup-parts-command-secret)
   # are NOT enabled here: in a ClusterRole this rule lets oap-backup read every
   # Secret in the cluster. Uncomment it only if that is acceptable. Otherwise

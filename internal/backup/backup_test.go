@@ -1,13 +1,14 @@
 package backup
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -36,21 +37,48 @@ type fakeExec struct {
 	cmds []string
 	// handler, when set, replaces the stdout/errs behaviour.
 	handler func(cmd string, stdout io.Writer) error
+	// noMarker drops the end of the output, as Kubernetes can do.
+	noMarker bool
 }
 
-func (f *fakeExec) Exec(_ context.Context, ns, pod, container string, cmd []string, stdout, stderr io.Writer) error {
+// Exec behaves like a shell that runs checkedScript.
+func (f *fakeExec) Exec(_ context.Context, ns, pod, container string, cmd []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, execCall{ns, pod, container})
-	if len(cmd) != 3 || cmd[0] != "sh" || cmd[1] != "-c" {
+	if len(cmd) != 6 || cmd[0] != "sh" || cmd[1] != "-c" || cmd[2] != checkedScript {
 		return errors.New("unexpected command")
 	}
-	f.cmds = append(f.cmds, cmd[2])
+	f.cmds = append(f.cmds, cmd[4])
 	_, _ = io.WriteString(stderr, "progress 1\nprogress 2")
-	if f.handler != nil {
-		return f.handler(cmd[2], stdout)
+	err := f.output(cmd[4], stdout)
+	code := 0
+	if err != nil {
+		var exitErr *kube.ExitError
+		if !errors.As(err, &exitErr) {
+			return err // the connection broke: no marker
+		}
+		code = exitErr.Code
 	}
-	_, _ = io.WriteString(stdout, f.stdout)
+	if f.noMarker {
+		return err
+	}
+	if _, err := fmt.Fprintf(stdout, "%s%03d", cmd[5], code); err != nil {
+		return err
+	}
+	if line, err := bufio.NewReader(stdin).ReadString('\n'); line != "\n" {
+		return fmt.Errorf("stdin = %q, %v; want an empty line as acknowledgement", line, err)
+	}
+	return err
+}
+
+func (f *fakeExec) output(cmd string, stdout io.Writer) error {
+	if f.handler != nil {
+		return f.handler(cmd, stdout)
+	}
+	if _, err := io.WriteString(stdout, f.stdout); err != nil {
+		return err
+	}
 	if len(f.errs) > 0 {
 		err := f.errs[0]
 		f.errs = f.errs[1:]
@@ -69,16 +97,21 @@ type memStorage struct {
 	// failUpload fails the upload of these file names after half of the
 	// file was sent, once each.
 	failUpload map[string]bool
+	// modTimes by "<dir>/<name>"; other files have none.
+	modTimes map[string]time.Time
+	// incomplete holds unfinished multipart uploads: start time by path.
+	incomplete map[string]time.Time
+	abortErr   error
 }
 
 func newMem() *memStorage {
 	return &memStorage{files: map[string]map[string][]byte{}, failDel: map[string]bool{}}
 }
 
-func (m *memStorage) Upload(_ context.Context, dir, name, local string, progress func(n int64)) (string, error) {
-	data, err := os.ReadFile(local)
+func (m *memStorage) Upload(_ context.Context, dir, name string, body io.Reader, progress func(n int64)) (string, int64, error) {
+	data, err := io.ReadAll(body)
 	if err != nil {
-		return "", err
+		return "", 0, fmt.Errorf("put %s: %w", name, err)
 	}
 	// Like a real store, report the upload in pieces.
 	half := int64(len(data) / 2)
@@ -93,7 +126,7 @@ func (m *memStorage) Upload(_ context.Context, dir, name, local string, progress
 	delete(m.failUpload, name)
 	m.mu.Unlock()
 	if fail {
-		return "", errors.New("connection reset")
+		return "", 0, errors.New("connection reset")
 	}
 	if progress != nil {
 		progress(int64(len(data)) - half)
@@ -104,7 +137,21 @@ func (m *memStorage) Upload(_ context.Context, dir, name, local string, progress
 		m.files[dir] = map[string][]byte{}
 	}
 	m.files[dir][name] = data
-	return "mem:" + dir + "/" + name, nil
+	return "mem:" + dir + "/" + name, int64(len(data)), nil
+}
+
+func (m *memStorage) AbortIncomplete(_ context.Context, dir string, before time.Time, match func(string) bool) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for path, started := range m.incomplete {
+		if rel, ok := strings.CutPrefix(path, dir+"/"); ok && started.Before(before) && match(rel) {
+			delete(m.incomplete, path)
+			out = append(out, rel)
+		}
+	}
+	sort.Strings(out)
+	return out, m.abortErr
 }
 
 func (m *memStorage) List(_ context.Context, dir string) ([]string, error) {
@@ -122,7 +169,7 @@ func (m *memStorage) ListFiles(_ context.Context, dir string) ([]storage.File, e
 	defer m.mu.Unlock()
 	var out []storage.File
 	for n, data := range m.files[dir] {
-		out = append(out, storage.File{Name: n, Size: int64(len(data))})
+		out = append(out, storage.File{Name: n, Size: int64(len(data)), ModTime: m.modTimes[dir+"/"+n]})
 	}
 	return out, nil
 }
@@ -189,8 +236,7 @@ func newRunner(ex *fakeExec, st *memStorage, h *fakeHelpers, now time.Time) *Run
 	return &Runner{
 		Exec: ex, Helpers: h, Storage: st,
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-		TmpDir:  os.TempDir(),
-		Retries: 2, RetryDelay: time.Millisecond, BackupTimeout: time.Minute,
+		Retries: 2, RetryDelay: time.Millisecond, BackupTimeout: time.Minute, StaleUploadAge: 48 * time.Hour,
 		Now: func() time.Time { return now },
 	}
 }

@@ -16,7 +16,8 @@ RUN apt-get update \
 COPY --from=builder /out/oap-backup /oap-backup
 
 # oap-backup needs no root: it only talks to the Kubernetes API and the
-# backup storage, and writes temporary backup files to --tmp_dir (/tmp).
+# backup storage, and writes no files. The image also runs in sidecar pods
+# (oap/backup-mode: sidecar), which use its sh, mkfifo and chmod.
 USER 65532:65532
 EXPOSE 9090
 

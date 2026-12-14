@@ -125,7 +125,10 @@ func renderFolder(w io.Writer, f backup.StoredFolder) {
 		if file.Timestamp != nil {
 			ts = file.Timestamp.UTC().Format(timeLayout)
 		}
-		if !file.Backup {
+		switch {
+		case file.Unfinished:
+			note = "unfinished upload: deleted if it stays unfinished"
+		case !file.Backup:
 			note = "not a backup file: the next run deletes it"
 		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", file.Name, ts, humanize.Bytes(file.SizeBytes), note)
@@ -159,6 +162,9 @@ func status(t scheduler.TargetStatus) string {
 func mode(t annotations.Target) string {
 	if t.Parts {
 		return "parts"
+	}
+	if t.Sidecar() {
+		return "sidecar"
 	}
 	return "single"
 }

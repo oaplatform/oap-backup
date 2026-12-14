@@ -1,4 +1,4 @@
-package backup
+package pipeline
 
 import (
 	"compress/gzip"

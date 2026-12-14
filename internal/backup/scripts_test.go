@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"oap-backup/internal/annotations"
 )
@@ -179,7 +180,6 @@ func TestLogSizesAreHumanReadable(t *testing.T) {
 	}
 	out := log.String()
 	for _, want := range []string{
-		`msg="backup file written" target=db/pg-0 folder=postgres file=backup-20261110013000.sql size="4.9 KiB"`,
 		`msg="backup complete" target=db/pg-0 folder=postgres file=backup-20261110013000.sql size="4.9 KiB"`,
 	} {
 		if !strings.Contains(out, want) {
@@ -225,7 +225,13 @@ func TestPruneWarnsAboutTemporaryFiles(t *testing.T) {
 	st.files["postgres"] = map[string][]byte{
 		"backup-20261101000000.sql.gz":     nil,
 		"backup-20261102000000.sql.gz.tmp": nil, // interrupted upload
+		"backup-20261109000000.sql.gz.tmp": nil, // may still be uploading
+		"backup-20261103000000.sql.gz.tmp": nil, // unknown age
 		"notes.txt":                        nil,
+	}
+	st.modTimes = map[string]time.Time{
+		"postgres/backup-20261102000000.sql.gz.tmp": now.Add(-49 * time.Hour),
+		"postgres/backup-20261109000000.sql.gz.tmp": now.Add(-47 * time.Hour),
 	}
 	r := newRunner(&fakeExec{}, st, &fakeHelpers{}, now)
 	log := withLog(r)
@@ -233,16 +239,18 @@ func TestPruneWarnsAboutTemporaryFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Prune: %v", err)
 	}
-	if got := st.names("postgres"); !reflect.DeepEqual(got, []string{"backup-20261101000000.sql.gz"}) || len(res.Deleted) != 2 {
-		t.Errorf("files = %v, deleted = %v", got, res.Deleted)
+	want := []string{"backup-20261101000000.sql.gz", "backup-20261103000000.sql.gz.tmp", "backup-20261109000000.sql.gz.tmp"}
+	if got := st.names("postgres"); !reflect.DeepEqual(got, want) || len(res.Deleted) != 2 || len(res.Unfinished) != 2 {
+		t.Errorf("files = %v, result = %+v", got, res)
 	}
 	out := log.String()
-	// A warning for the temporary file only; the foreign file is pruned as before.
+	// Warnings for the stale temporary file and the one of unknown age; the
+	// foreign file is pruned as before.
 	if !strings.Contains(out, `level=WARN msg="found a temporary file of an interrupted upload, deleting it" target=db/pg-0 folder=postgres file=backup-20261102000000.sql.gz.tmp`) {
 		t.Errorf("no warning for the temporary file:\n%s", out)
 	}
-	if strings.Count(out, "level=WARN") != 1 {
-		t.Errorf("want exactly one warning:\n%s", out)
+	if strings.Count(out, "level=WARN") != 2 || !strings.Contains(out, "temporary file of unknown age") {
+		t.Errorf("want exactly two warnings:\n%s", out)
 	}
 
 	// A target whose own extension is .tmp: these are its backups.

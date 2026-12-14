@@ -2,9 +2,12 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -45,19 +48,68 @@ func (s *S3) key(dir, name string) string {
 	return strings.TrimPrefix(path.Join(s.cfg.Prefix, dir, name), "/")
 }
 
-// Upload implements Storage.
-func (s *S3) Upload(ctx context.Context, dir, name, localPath string, progress func(n int64)) (string, error) {
+// Upload implements Storage. The object is sent as a multipart upload, since
+// its size is not known: each part is collected in memory and then sent, so
+// an upload needs one part size of memory, and an object can have at most
+// 10000 parts. An object exists only once its upload is completed; minio-go
+// aborts a failed one, also when ctx was cancelled.
+func (s *S3) Upload(ctx context.Context, dir, name string, body io.Reader, progress func(n int64)) (string, int64, error) {
 	key := s.key(dir, name)
-	opts := minio.PutObjectOptions{ContentType: "application/octet-stream"}
+	location := fmt.Sprintf("s3://%s/%s", s.cfg.Bucket, key)
+	body, err := awaitData(body)
+	if err != nil {
+		return location, 0, err
+	}
+	opts := minio.PutObjectOptions{ContentType: "application/octet-stream", PartSize: s.partSize()}
 	if progress != nil {
 		opts.Progress = &progressReader{fn: progress}
 	}
-	_, err := s.client.FPutObject(ctx, s.cfg.Bucket, key, localPath, opts)
-	location := fmt.Sprintf("s3://%s/%s", s.cfg.Bucket, key)
+	info, err := s.client.PutObject(ctx, s.cfg.Bucket, key, body, -1, opts)
 	if err != nil {
-		return location, fmt.Errorf("s3 put %s: %w", location, err)
+		return location, 0, fmt.Errorf("s3 put %s: %w", location, err)
 	}
-	return location, nil
+	return location, info.Size, nil
+}
+
+// partSize never leaves the choice to minio-go: for an object of unknown
+// size it would allocate about 537 MiB per upload.
+func (s *S3) partSize() uint64 {
+	if s.cfg.PartSize > 0 {
+		return uint64(s.cfg.PartSize)
+	}
+	return config.DefaultS3PartSize
+}
+
+// AbortIncomplete implements Storage: it aborts multipart uploads, whose
+// parts take space but are not listed as objects.
+func (s *S3) AbortIncomplete(ctx context.Context, dir string, before time.Time, match func(path string) bool) ([]string, error) {
+	// The listing goroutine ends only when it is drained or ctx is done.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	prefix := s.key(dir, "") + "/"
+	var stale []minio.ObjectMultipartInfo
+	for up := range s.client.ListIncompleteUploads(ctx, s.cfg.Bucket, prefix, true) {
+		if up.Err != nil {
+			return nil, fmt.Errorf("s3 list unfinished uploads s3://%s/%s: %w", s.cfg.Bucket, prefix, up.Err)
+		}
+		rel, ok := strings.CutPrefix(up.Key, prefix)
+		if ok && up.UploadID != "" && !up.Initiated.IsZero() && up.Initiated.Before(before) && match(rel) {
+			stale = append(stale, up)
+		}
+	}
+
+	var aborted []string
+	var errs []error
+	for _, up := range stale {
+		err := minio.Core{Client: s.client}.AbortMultipartUpload(ctx, s.cfg.Bucket, up.Key, up.UploadID)
+		if err != nil && minio.ToErrorResponse(err).Code != minio.NoSuchUpload {
+			errs = append(errs, fmt.Errorf("s3 abort upload of s3://%s/%s: %w", s.cfg.Bucket, up.Key, err))
+			continue
+		}
+		aborted = append(aborted, strings.TrimPrefix(up.Key, prefix))
+	}
+	return aborted, errors.Join(errs...)
 }
 
 // List implements Storage.

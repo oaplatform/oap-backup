@@ -230,8 +230,10 @@ func (h *Helpers) notRunningReason(ctx context.Context, namespace, name string, 
 				parts = append(parts, reasonText(c.Reason, c.Message))
 			}
 		}
-		for _, cs := range pod.Status.ContainerStatuses {
+		for _, cs := range append(append([]corev1.ContainerStatus(nil), pod.Status.InitContainerStatuses...), pod.Status.ContainerStatuses...) {
 			switch {
+			case cs.State.Terminated != nil && cs.State.Terminated.ExitCode == 0 && len(pod.Status.InitContainerStatuses) > 0:
+				// A finished init container of a sidecar pod.
 			case cs.State.Waiting != nil:
 				parts = append(parts, reasonText(cs.State.Waiting.Reason, cs.State.Waiting.Message))
 			case cs.State.Terminated != nil:
@@ -311,6 +313,23 @@ func (h *Helpers) Delete(ctx context.Context, namespace, name string) error {
 	return nil
 }
 
+// deletePod deletes pod: a sidecar pod within its termination grace period,
+// so that an upload that is still running can clean up after itself, and a
+// helper pod immediately.
+func (h *Helpers) deletePod(ctx context.Context, pod *corev1.Pod) error {
+	for _, c := range pod.Spec.Containers {
+		if c.Name != UploadContainer {
+			continue
+		}
+		err := h.Client.CoreV1().Pods(pod.Namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	return h.Delete(ctx, pod.Namespace, pod.Name)
+}
+
 func (h *Helpers) deleteAndWait(ctx context.Context, namespace, name string) error {
 	if err := h.Delete(ctx, namespace, name); err != nil {
 		return err
@@ -335,8 +354,9 @@ func (h *Helpers) CleanupOrphans(ctx context.Context, namespace string) ([]strin
 		return nil, err
 	}
 	var deleted []string
-	for _, p := range list.Items {
-		if err := h.Delete(ctx, p.Namespace, p.Name); err != nil {
+	for i := range list.Items {
+		p := &list.Items[i]
+		if err := h.deletePod(ctx, p); err != nil {
 			return deleted, fmt.Errorf("deleting helper pod %s/%s: %w", p.Namespace, p.Name, err)
 		}
 		deleted = append(deleted, p.Namespace+"/"+p.Name)

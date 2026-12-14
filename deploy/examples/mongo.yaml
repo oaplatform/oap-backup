@@ -1,0 +1,68 @@
+# MongoDB replica set member backed up every night with mongodump in sidecar
+# mode: oap-backup starts a pod with two containers, mongodump (the image
+# below) and the upload to the backup storage. The dump goes straight from
+# one to the other, not through the Kubernetes API. Requires --sidecar_image.
+#
+# --oplog makes the dump consistent at one point in time. It needs a replica
+# set, and an oplog that covers the time the dump takes (a slow backup storage
+# slows the dump down). Restore with:
+#   zstd -dc backup-<timestamp>.archive.zst | mongorestore --archive --oplogReplay
+#
+# The replica set must have been initiated once with rs.initiate().
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  namespace: db
+spec:
+  serviceName: mongo
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+      annotations:
+        oap/backup-mode: "sidecar"
+        oap/backup-external-container-image: "mongo:8"
+        # Runs in the new pod, so it connects to MongoDB over the network.
+        oap/backup-command: "mongodump --host=mongo-0.mongo.db.svc --archive --oplog"
+        oap/backup-schedule: "30 2 * * *"
+        oap/backup-file-folder: "db/mongo"
+        oap/backup-file-extension: ".archive"
+        oap/backup-compression: "zstd"
+        oap/backup-retention-keep-last: "7"
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:8
+          args: ["--replSet=rs0", "--bind_ip_all"]
+          ports:
+            - name: mongo
+              containerPort: 27017
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: db
+spec:
+  clusterIP: None
+  selector:
+    app: mongo
+  ports:
+    - name: mongo
+      port: 27017

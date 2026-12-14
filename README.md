@@ -5,8 +5,9 @@ annotations. Each pod sets its **own schedule** (cron) in an annotation. On
 that schedule oap-backup runs the pod's backup command with `kubectl exec`
 semantics. The command runs either in the pod itself or in a short-lived
 helper pod that mounts the same volumes. oap-backup optionally compresses the
-output (gzip or zstd), uploads it to **FTP** or **S3-compatible** storage, and
-keeps only the newest *N* files.
+output (gzip or zstd) and streams it to **FTP** or **S3-compatible** storage,
+without storing it locally, and keeps only the newest *N* files. Large dumps
+can bypass the Kubernetes API: see [Sidecar mode](#sidecar-mode).
 
 It replaces the Airflow DAG `system_backup` (`ml-orchestrator/dags/system_backup_dag.py`),
 keeping its logic and lifting the fixed `@hourly` / `@daily` limitation. See
@@ -29,13 +30,13 @@ oap-backup runs as a single-replica Deployment.
       and waits until it is `Running` (`--helper_timeout`).
    2. *backup*: runs `sh -c "<oap/backup-command>"` in the target container.
       stdout is the backup stream and stderr is logged line by line. stdout is
-      written to a temp file in `--tmp_dir`, compressed if
-      `oap/backup-compression` says so (see [Compression](#compression)). A non-zero exit code fails the attempt.
-      The file is uploaded as
+      compressed if `oap/backup-compression` says so (see
+      [Compression](#compression)) and uploaded while the command runs, as
       `<storage root>/<oap/backup-file-folder>/backup-<YYYYMMDDHHMMSS><ext>[.gz|.zst]`
-      (UTC timestamp). The temp file is always deleted. Each attempt is limited
-      by `--backup_timeout`. A failed attempt is retried `--retries` times,
-      `--retry_delay` apart.
+      (UTC timestamp). The file gets this name only after the command has
+      exited with 0 and its whole output has arrived (see
+      [Streaming](#streaming)). Each attempt is limited by `--backup_timeout`.
+      A failed attempt is retried `--retries` times, `--retry_delay` apart.
    3. *postbackup*: the helper pod is always deleted, including after a failure
       or a timeout.
    4. *prune*: runs after every run, even a failed one, as in the DAG. See
@@ -48,6 +49,28 @@ On startup, helper pods left over from a previous process (label
 `app.kubernetes.io/managed-by=oap-backup`) are deleted. On `SIGTERM`, no new
 backups start. Running backups get `--shutdown_timeout` to finish, then they
 are cancelled and their helper pods deleted.
+
+### Streaming
+
+Nothing is written to a local disk, so the size of a backup is not limited by
+oap-backup's pod. It also means:
+
+- **The storage sets the pace.** If it is slower than the backup command, the
+  command waits whenever it writes. A database keeps its dump transaction,
+  snapshot or oplog window open for that time.
+- **A cut-off dump is never stored under a backup name.** Kubernetes can
+  report success although the end of the output got lost
+  ([kubernetes#142376](https://github.com/kubernetes/kubernetes/issues/142376)).
+  oap-backup therefore appends a random marker and the exit code to the output
+  of the command, removes them again, and fails the attempt if they do not
+  arrive ("the connection ended before the whole output arrived").
+- **A slow upload does not break the connection to the command.** oap-backup
+  execs over SPDY. WebSocket connections are closed when the output is not
+  read for about a minute
+  ([kubernetes#144260](https://github.com/kubernetes/kubernetes/issues/144260));
+  they are used only if SPDY is not available, e.g. behind some proxies.
+- If the upload fails, the command is stopped, and the attempt fails with the
+  error of the upload.
 
 ## Annotations
 
@@ -64,7 +87,8 @@ Set on the **Pod**. With a Deployment or StatefulSet, put them in
 | `oap/backup-compression-level` | no | Integer: `1`–`9` for gzip, `1`–`22` for zstd. Default: the codec's default level. Not allowed with `none`. |
 | `oap/backup-retention-keep-last` | **yes** | Integer ≥ 1: how many newest backups to keep in the folder. |
 | `oap/backup-container` | no | Container to exec into (and whose volume mounts a helper pod copies). Must exist in the pod spec. Default: the first container. |
-| `oap/backup-external-container-image` | no | Run the command in a helper pod with this image instead of in the pod itself. Required with `oap/backup-parts`. |
+| `oap/backup-external-container-image` | no | Run the command in a helper pod with this image instead of in the pod itself. Required with `oap/backup-parts` and with `oap/backup-mode: sidecar`. |
+| `oap/backup-mode` | no | `exec`: the output goes through the Kubernetes API and oap-backup. `sidecar`: the helper pod uploads it itself, see [Sidecar mode](#sidecar-mode). Default: `exec`. |
 | `oap/backup-parts` | no | `true` enables [partitioned backups](#partitioned-backups). Default: `false`. |
 | `oap/backup-parts-command` | with parts | Shell command that prints the list of parts. Or `oap/backup-parts-command-configmap` / `-secret`. |
 | `oap/backup-command-configmap`, `oap/backup-command-secret` | no | Name of a ConfigMap / Secret in the pod's namespace that holds the backup command as a script. Replaces `oap/backup-command`. |
@@ -209,6 +233,10 @@ annotations:
   `deploy/rbac.yaml` has the cluster-wide rule and a per-Secret `Role`, both
   commented out; enable the one you want. Without it, a `-secret` reference
   fails the run with "not allowed to read secret ...".
+- In [sidecar mode](#sidecar-mode) the script is mounted into the sidecar pod
+  instead. oap-backup does not read it and needs no permission for it, and the
+  128 KiB limit does not apply. If the object or field does not exist, the
+  pod does not start, and the run fails with the reason.
 
 See [`deploy/examples/script-configmap.yaml`](deploy/examples/script-configmap.yaml).
 
@@ -252,6 +280,53 @@ ContainerCreating; FailedMount: MountVolume.SetUp failed for volume "initdb" : c
 A common cause is a ConfigMap or Secret volume of the source pod that no
 longer exists: the source pod keeps running, but no new pod with that volume
 (the helper, or the source pod after a restart) can start.
+
+## Sidecar mode
+
+By default the dump takes the way container → kubelet → Kubernetes API server
+→ oap-backup → storage. For large dumps, `oap/backup-mode: "sidecar"` takes
+the Kubernetes API and oap-backup out of it. The helper pod then has two
+containers:
+
+| Container | Image | Does |
+|---|---|---|
+| `backup-helper` | `oap/backup-external-container-image` | runs `oap/backup-command` and writes its stdout to a named pipe |
+| `oap-backup-upload` | `--sidecar_image` | reads the pipe, compresses, uploads directly to FTP / S3 |
+
+```yaml
+annotations:
+  oap/backup-mode: "sidecar"
+  oap/backup-external-container-image: "mongo:8"
+  oap/backup-command: "mongodump --host=mongo-0.mongo.db.svc --archive --oplog"
+  oap/backup-compression: "zstd"
+  # ...
+```
+
+See [`deploy/examples/mongo.yaml`](deploy/examples/mongo.yaml) for MongoDB with
+a consistent dump (`--oplog`).
+
+- The service must run with `--sidecar_image`, the oap-backup image. Use the
+  version the service runs; it must be pullable in the pod's namespace (the
+  source pod's `imagePullSecrets` are used). Without the flag, pods with this
+  mode are invalid.
+- The pod is otherwise like any [helper pod](#helper-pods): same node,
+  volumes and environment. It is a new pod, so the command reaches the
+  database over the network or through a volume, not on `localhost`.
+- The image needs `sh`. The dump is not stored in the pod either.
+- The namespace must be able to reach the storage (NetworkPolicy, DNS).
+- **Storage credentials**: for every attempt oap-backup creates a Secret with
+  them in the pod's namespace. The sidecar pod owns it, so Kubernetes deletes
+  it together with the pod. Only the upload container gets it. While the
+  backup runs, everybody who may read Secrets in that namespace, or exec into
+  the pod, can read the credentials.
+- With S3, `$S3_ACCESS_KEY` and `$S3_SECRET_KEY` are required: the pod does
+  not have oap-backup's IAM role.
+- Permissions: `create` on `secrets`, and `get` on `pods/log` for the log and
+  progress of the backup. [`deploy/rbac.yaml`](deploy/rbac.yaml) grants both.
+- Not available with `oap/backup-parts`.
+- Retries, retention, `--backup_timeout`, `run --wait` and `status` work as in
+  `exec` mode. When oap-backup restarts, running sidecar backups are stopped
+  as well; the upload gets 30 seconds to remove what it has already sent.
 
 ## Partitioned backups
 
@@ -325,8 +400,7 @@ Select it with `--storage=ftp` or `--storage=s3`. Files are stored as
   the server, so on servers that do not chroot users, point it at a writable
   directory. Missing directories are created. A file is uploaded as
   `<name>.tmp` and renamed to `<name>` when it is complete, so a file with a
-  backup name is always whole. A `.tmp` file left by an interrupted upload is
-  deleted by the next retention run, with a warning in the log. The FTP user needs the right to rename
+  backup name is always whole. The FTP user needs the right to rename
   (and to delete, also for retention). Each operation uses its own
   connection (passive mode). `--ftp_tls` enables explicit TLS (`AUTH TLS`),
   with TLS session reuse for data connections. The password is read from
@@ -335,7 +409,33 @@ Select it with `--storage=ftp` or `--storage=s3`. Files are stored as
   Hetzner, Wasabi, ...). Object keys are `<s3_prefix>/<folder>/<file>`. The
   bucket must already exist. Keys are read from `$S3_ACCESS_KEY` /
   `$S3_SECRET_KEY`. If both are empty, the standard AWS env vars or the
-  instance/IRSA role are used.
+  instance/IRSA role are used. The size of a backup is not known in advance,
+  so it is sent as a multipart upload, which becomes visible only when it is
+  complete. Every running upload keeps one part (`--s3_part_size`, 64 MiB) in
+  memory. A file can have 10000 parts, so it can have up to 625 GiB; raise
+  the part size for larger ones. Besides reading, writing, listing and
+  deleting objects, the key needs `s3:AbortMultipartUpload` and
+  `s3:ListBucketMultipartUploads`.
+
+### Interrupted uploads
+
+A failed or cancelled upload removes what it has sent. If it cannot, because
+oap-backup was killed or the storage was unreachable, a `.tmp` file (FTP) or an
+unfinished multipart upload (S3) stays behind. The retention run of that
+folder deletes it, with a warning in the log, once it is older than
+`--stale_upload_age` (default `48h`). Younger ones are kept, because the upload
+may still be running; `describe` shows such `.tmp` files as unfinished.
+`--stale_upload_age` must be longer than `--backup_timeout`, otherwise the
+service does not start.
+
+- If the FTP server does not report the time of a `.tmp` file, the file is kept,
+  with a warning: delete it yourself.
+- If the S3 key may not list multipart uploads, oap-backup logs a warning and
+  the backup is not affected. Unfinished uploads are not visible as objects
+  but are billed. A bucket lifecycle rule (`AbortIncompleteMultipartUpload`)
+  is a good second safety net.
+- MinIO does not list unfinished uploads by folder, so oap-backup cannot find
+  them there. MinIO removes them itself, by default after 24 hours.
 
 ### Retention
 
@@ -344,7 +444,8 @@ After each run, for `<root>/<folder>`, the same way as the DAG's pruner:
 1. every file whose name does **not** end with a suffix of the target is
    deleted. The suffixes are `<ext>`, `<ext>.gz` and `<ext>.zst`, whichever
    codec is selected now, or only `<ext>` if it already ends in `.gz` or
-   `.zst`;
+   `.zst`. `.tmp` files are an exception: see
+   [Interrupted uploads](#interrupted-uploads);
 2. the remaining files are sorted by name (the fixed-width timestamp makes
    this chronological) and the oldest are deleted until
    `oap/backup-retention-keep-last` remain.
@@ -372,9 +473,10 @@ These are the flags of the service. `oap-backup --help` prints them too.
 | `--max_concurrent` | `2` | Maximum number of backups running at the same time. |
 | `--retries` | `2` | Retries of a failed backup. |
 | `--retry_delay` | `5m` | Delay between retries. |
-| `--backup_timeout` | `1h` | Timeout of one attempt (helper pod + exec + upload). Also bounds pruning. With `oap/backup-parts`: of listing the parts, and of each part backup. |
+| `--backup_timeout` | `1h` | Timeout of one attempt (helper pod, backup command and upload). Also bounds pruning. With `oap/backup-parts`: of listing the parts, and of each part backup. |
+| `--stale_upload_age` | `48h` | Delete [interrupted uploads](#interrupted-uploads) older than this. Must be longer than `--backup_timeout`. |
 | `--helper_timeout` | `2m` | How long to wait for a helper pod to become `Running`. |
-| `--tmp_dir` | `/tmp` | Where backups are staged before upload. Needs room for `--max_concurrent` compressed dumps. |
+| `--sidecar_image` | — | oap-backup image for [sidecar mode](#sidecar-mode). Without it, pods with `oap/backup-mode: sidecar` are invalid. |
 | `--shutdown_timeout` | `30s` | On `SIGTERM`, how long running backups may finish before they are cancelled. Keep it below `terminationGracePeriodSeconds`. |
 | `--storage` | `ftp` | `ftp` or `s3`. |
 | `--ftp_addr` | — | FTP `host:port` (required for ftp). |
@@ -387,6 +489,7 @@ These are the flags of the service. `oap-backup --help` prints them too.
 | `--s3_prefix` | — | Key prefix (root folder). |
 | `--s3_region` | — | Region (optional). |
 | `--s3_insecure` | `false` | Plain HTTP instead of HTTPS. |
+| `--s3_part_size` | `64` | Part size of uploads in MiB (5–5120). Every running upload keeps one part in memory, and a file can have 10000 parts. |
 | `--metrics_port` | `9090` | Port of the HTTP server. |
 | `--loglevel` | `info` | `debug`, `info`, `warn`, `error`. |
 
@@ -414,9 +517,9 @@ oapb run db/postgres-0 --wait      # back up this pod now
 
 | Command | Description |
 |---|---|
-| `list [-o table\|json]` | Every pod with `oap/backup-command`: status (`scheduled` / `running`), mode (`single` / `parts`), schedule, time to the next run, result of the last run, folder. Pods skipped because of invalid annotations are listed below, with the error. |
+| `list [-o table\|json]` | Every pod with `oap/backup-command`: status (`scheduled` / `running`), mode (`single` / `sidecar` / `parts`), schedule, time to the next run, result of the last run, folder. Pods skipped because of invalid annotations are listed below, with the error. |
 | `status [--lines <n>] [-o table\|json]` | What oap-backup is doing now: how many pods are scheduled, invalid and being backed up, the next scheduled run, and the pods whose last run failed. For every backup in progress: whether it is running (and for how long) or queued for a free slot (`--max_concurrent`), what triggered it, how much data it has already sent to the backup storage, its settings, the previous run, and the last `--lines` (15) lines of its log. `--lines 0` hides the log. |
-| `describe <namespace>/<pod> [-o table\|json]` | The parsed annotations, next run, last run (trigger, start, duration, uploaded files and size, error), and the storage: every file in the backup folder with its backup time and size, newest first. For [partitioned backups](#partitioned-backups): the same for every part folder. Files that the next retention run deletes are marked. |
+| `describe <namespace>/<pod> [-o table\|json]` | The parsed annotations, next run, last run (trigger, start, duration, uploaded files and size, error), and the storage: every file in the backup folder with its backup time and size, newest first. For [partitioned backups](#partitioned-backups): the same for every part folder. Files that the next retention run deletes are marked, and so are unfinished uploads. |
 | `refresh [-o table\|json]` | Rescan the pods now, without waiting for the next periodic scan (`--refresh`, 60s), and print the same list as `list`. Use it right after you changed a pod's `oap/backup-*` annotations. It fails if the Kubernetes API cannot be reached; the current schedules are then kept. |
 | `run <namespace>/<pod> [--wait] [--timeout <duration>]` | Start a backup of the pod now. It fails if the pod is not scheduled or its backup is already running. |
 | `run --all [--wait] [--timeout <duration>]` | Start a backup of every scheduled pod that is not running one. |
@@ -438,8 +541,9 @@ oapb run db/postgres-0 --wait      # back up this pod now
   `kubectl -n oap-backup port-forward svc/oap-backup 9090:9090`, or run the
   image: `docker run --rm --network host oap-backup list`.
 - `Uploaded` in `status` is what the running backup has sent to the storage
-  so far, after compression. A backup is first written to `--tmp_dir` and
-  uploaded afterwards, so it stays at `0 B` while the backup command runs.
+  so far, after compression. A compressor and, with S3, the part size
+  (`--s3_part_size`) hold data back, so it grows in steps and can stay at
+  `0 B` for a while.
   For a partitioned backup it is the total of all parts, with the number of
   finished files. A retry uploads again, so it starts from zero.
 - "Last run" is kept in memory: it is empty after oap-backup restarts, and
@@ -587,7 +691,9 @@ Required permissions (ClusterRole, or a Role with `--namespace`):
 | Resource | Verbs | Why |
 |---|---|---|
 | `pods` | `get`, `list`, `create`, `delete` | discovery, helper pods |
-| `pods/exec` | `get`, `create` | run the backup command (WebSocket / SPDY) |
+| `pods/exec` | `create`, `get` | run the backup command (SPDY / WebSocket) |
+| `secrets` | `create` | [sidecar mode](#sidecar-mode): pass the storage credentials to the sidecar pod |
+| `pods/log` | `get` | [sidecar mode](#sidecar-mode): log and progress of the backup (optional) |
 | `configmaps` | `get` | scripts referenced by `oap/backup-*-command-configmap` |
 | `events` | `list` | why a helper pod did not start (optional; without it the error has no event reason) |
 | `secrets` | `get` | scripts referenced by `oap/backup-*-command-secret`. Not granted by `deploy/rbac.yaml`; see [Scripts in a ConfigMap or Secret](#scripts-in-a-configmap-or-secret). |
@@ -596,9 +702,11 @@ Deployment notes:
 
 - **`replicas: 1` and `strategy: Recreate`.** There is no leader election, so
   every replica would run every backup.
-- Mount an `emptyDir` at `/tmp` (`--tmp_dir`) sized for the largest
-  compressed dump × `--max_concurrent`. The image runs as UID 65532 and works
-  with `readOnlyRootFilesystem: true`.
+- No volume is needed: backups are not stored locally. The image runs as UID
+  65532 and works with `readOnlyRootFilesystem: true`.
+- Memory: with S3, plan `--s3_part_size` (64 MiB) × `--max_concurrent`, plus
+  the buffers of the compressor (small for gzip and for zstd at its default
+  level, up to hundreds of MiB for the highest zstd levels).
 - Set `terminationGracePeriodSeconds` above `--shutdown_timeout`.
 
 ## Migration from the Airflow DAG
@@ -642,7 +750,8 @@ existing backups are pruned as before.
   `file-folder` (e.g. annotated StatefulSet replicas), each one backs up and
   prunes the same folder. Annotate one pod per folder.
 - `emptyDir` content is not visible to helper pods.
-- The backup is staged on local disk before upload. It is not streamed.
+- The backup command cannot run faster than the upload: see
+  [Streaming](#streaming).
 - With `oap/backup-parts`, the stored parts are passed as environment
   variables of the helper pod (three per part plus one). Thousands of parts
   work; hundreds of thousands exceed the size limit of a pod object.
@@ -669,7 +778,7 @@ Structured logs (`log/slog`, text) go to stderr. Every backup line carries
   start and finish (file, size, location, duration), stderr of the backup
   command, helper pod lifecycle, pruned files.
 - `warn`: invalid annotations, retries, skipped runs (previous run still
-  going), unknown `--loglevel`.
+  going), interrupted uploads deleted by retention, unknown `--loglevel`.
 - `error`: failed backups (after retries), failed pruning, pod listing
   failures, HTTP server errors.
 
@@ -692,4 +801,11 @@ docker run -d --name s3 -p 8333:8333 chrislusf/seaweedfs server -s3 -dir=/data
 OAP_TEST_FTP_ADDR=localhost:2121 OAP_TEST_FTP_USER=one OAP_TEST_FTP_PASSWORD=1234 OAP_TEST_FTP_FOLDER=/ftp/one/backups \
 OAP_TEST_S3_ENDPOINT=localhost:8333 \
 go test -tags integration ./internal/storage/
+```
+
+One more checks `exec` with slow readers in a real cluster, e.g. kind. It
+creates a pod in the namespace `default` and takes about 90 seconds:
+
+```sh
+OAP_TEST_KUBECONFIG=~/.kube/config go test -tags integration -run Cluster ./internal/backup/
 ```

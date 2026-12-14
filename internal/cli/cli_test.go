@@ -43,7 +43,7 @@ func (f *fakeJob) Run(ctx context.Context, t annotations.Target, tracker *progre
 	block, err := f.block, f.err
 	f.mu.Unlock()
 	// A 3 MiB file of which 1.5 MiB is on the storage when the job blocks.
-	tracker.StartUpload(3 << 20)
+	tracker.StartUpload()
 	tracker.AddUploaded(3 << 19)
 	log := f.logger.With("target", t.Key(), "folder", t.FileFolder)
 	log.Info("running backup command", "pod", t.Pod, "command", t.Command)

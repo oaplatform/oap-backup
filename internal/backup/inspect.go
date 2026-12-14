@@ -15,8 +15,11 @@ type StoredFile struct {
 	SizeBytes int64     `json:"size_bytes"`
 	Modified  time.Time `json:"modified,omitzero"`
 	// Backup is false for a file that is not a backup of the target; the
-	// next retention pruning deletes it.
+	// next retention pruning deletes it, unless Unfinished is set.
 	Backup bool `json:"backup"`
+	// Unfinished marks the temporary file of an upload that may still be
+	// running. Retention pruning deletes it only when it is old enough.
+	Unfinished bool `json:"unfinished,omitempty"`
 	// Timestamp is the time in the backup's file name; nil if it has none.
 	Timestamp *time.Time `json:"timestamp,omitempty"`
 }
@@ -71,7 +74,8 @@ func (r *Runner) inspectFolder(ctx context.Context, t annotations.Target, part, 
 	}
 	out := StoredFolder{Part: part, Folder: dir, Files: make([]StoredFile, 0, len(files))}
 	for _, f := range files {
-		sf := StoredFile{Name: f.Name, SizeBytes: f.Size, Modified: f.ModTime, Backup: t.IsBackupFile(f.Name)}
+		sf := StoredFile{Name: f.Name, SizeBytes: f.Size, Modified: f.ModTime, Backup: t.IsBackupFile(f.Name),
+			Unfinished: isTemporary(t, f.Name) && !r.isStale(f)}
 		if ts, ok := t.Timestamp(f.Name); ok {
 			sf.Timestamp = &ts
 		}

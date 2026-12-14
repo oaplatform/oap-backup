@@ -25,8 +25,9 @@ type Tracker struct {
 	// done is the size of the files finished by the current attempt.
 	done  int64
 	files int
-	// size and sent describe the file that is uploading now.
-	size, sent int64
+	// sent belongs to the file that is uploading now. Its size is not known
+	// until it is done: the backup is still being made.
+	sent int64
 }
 
 // New returns an empty Tracker.
@@ -41,42 +42,53 @@ func (t *Tracker) Reset() {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.done, t.files, t.size, t.sent = 0, 0, 0, 0
+	t.done, t.files, t.sent = 0, 0, 0
 }
 
-// StartUpload begins the upload of a file of size bytes. What a previous,
-// unfinished upload sent is dropped.
-func (t *Tracker) StartUpload(size int64) {
+// StartUpload begins the upload of a file. What a previous, unfinished
+// upload sent is dropped.
+func (t *Tracker) StartUpload() {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.size, t.sent = size, 0
+	t.sent = 0
 }
 
 // AddUploaded records n more bytes of the current file sent to the storage.
-// A store may resend data after an error, so the count is capped at the
-// file's size.
+// A store may resend data after an error, so the count can be too high until
+// FileDone corrects it.
 func (t *Tracker) AddUploaded(n int64) {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.sent = min(t.sent+n, t.size)
+	t.sent += n
 }
 
-// FileDone marks the current file as completely uploaded.
-func (t *Tracker) FileDone() {
+// SetUploaded records that n bytes of the current file have been sent in
+// total.
+func (t *Tracker) SetUploaded(n int64) {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.done += t.size
+	t.sent = n
+}
+
+// FileDone marks the current file as completely uploaded; size is its size.
+func (t *Tracker) FileDone(size int64) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.done += size
 	t.files++
-	t.size, t.sent = 0, 0
+	t.sent = 0
 }
 
 // Snapshot returns the current progress. ok is false for a nil Tracker.

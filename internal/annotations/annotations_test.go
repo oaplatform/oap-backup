@@ -41,7 +41,7 @@ func TestParseDefaults(t *testing.T) {
 	want := Target{
 		Namespace: "db", Pod: "postgres-0", Container: "postgres", Command: "pg_dumpall -U postgres",
 		Schedule: "@daily", FileFolder: "postgres", FileExtension: ".sql", RetentionKeepLast: 7,
-		Compression: None,
+		Compression: None, Mode: ModeExec,
 	}
 	if tg != want {
 		t.Fatalf("got %+v\nwant %+v", tg, want)
@@ -272,6 +272,36 @@ func TestTimestamp(t *testing.T) {
 	for _, name := range []string{"backup-20261105101500.sqlite", "backup-2026.sql.gz", "notes.txt", "x-20261105101500.sql.gz"} {
 		if _, ok := tg.Timestamp(name); ok {
 			t.Errorf("Timestamp(%q): want !ok", name)
+		}
+	}
+}
+
+func TestParseMode(t *testing.T) {
+	for raw, want := range map[string]string{"": ModeExec, "exec": ModeExec, " Sidecar ": ModeSidecar} {
+		ann := valid()
+		ann[Mode], ann[ExternalImage] = raw, "mongo:8"
+		tg, _, err := Parse(pod(ann, "main"), "@daily")
+		if err != nil || tg.Mode != want || tg.Sidecar() != (want == ModeSidecar) {
+			t.Errorf("mode %q: got %q, %v; want %q", raw, tg.Mode, err, want)
+		}
+	}
+
+	noImage := valid()
+	noImage[Mode] = ModeSidecar
+	withParts := partsAnn()
+	withParts[Mode] = ModeSidecar
+	unknown := valid()
+	unknown[Mode] = "job"
+	for name, tc := range map[string]struct {
+		ann  map[string]string
+		want string
+	}{
+		"no image": {noImage, ExternalImage},
+		"parts":    {withParts, "not supported when " + Parts},
+		"unknown":  {unknown, `"job" must be exec or sidecar`},
+	} {
+		if _, ok, err := Parse(pod(tc.ann, "main"), "@daily"); !ok || err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: ok=%v err=%v, want %q", name, ok, err, tc.want)
 		}
 	}
 }

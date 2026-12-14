@@ -180,7 +180,9 @@ func (r *Runner) listParts(ctx context.Context, t annotations.Target, helper, pa
 	stdout := &cappedBuffer{limit: maxPartsOutput}
 	stderr := &lineLogger{log: log, pod: helper}
 
-	err := r.Exec.Exec(ctx, t.Namespace, helper, kube.HelperContainer, []string{"sh", "-c", partsCommand}, stdout, stderr)
+	// Checked like a backup: a part missing from a truncated list would look
+	// like one that no longer exists.
+	err := r.execChecked(ctx, t.Namespace, helper, kube.HelperContainer, partsCommand, stdout, stderr)
 	stderr.Flush()
 	if err != nil {
 		var exitErr *kube.ExitError
@@ -221,6 +223,13 @@ func (r *Runner) pruneParts(ctx context.Context, t annotations.Target, log *slog
 	}
 	sort.Strings(ids)
 
+	// Covers parts whose only content is an unfinished upload: they do not
+	// show up as folders.
+	r.abortIncomplete(ctx, t, t.FileFolder, func(path string) bool {
+		id, name, ok := strings.Cut(path, "/")
+		return ok && annotations.ValidPartID(id) && !strings.Contains(name, "/")
+	}, log)
+
 	var errs []error
 	stored := 0
 	for _, id := range ids {
@@ -234,7 +243,7 @@ func (r *Runner) pruneParts(ctx context.Context, t annotations.Target, log *slog
 			errs = append(errs, fmt.Errorf("part %s: %w", id, err))
 			continue
 		}
-		if len(res.Kept) > 0 {
+		if len(res.Kept) > 0 || len(res.Unfinished) > 0 {
 			continue
 		}
 		if err := r.Storage.RemoveDir(ctx, dir); err != nil {

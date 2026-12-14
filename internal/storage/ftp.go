@@ -8,10 +8,10 @@ import (
 	"io"
 	"net"
 	"net/textproto"
-	"os"
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jlaffaye/ftp"
 
@@ -43,28 +43,31 @@ const TempSuffix = ".tmp"
 // Upload implements Storage. The file is sent as <name>.tmp and renamed to
 // <name> only when it is complete, so a reader of the folder never takes a
 // half-uploaded file for a backup. A .tmp file left behind by an interrupted
-// upload is not a backup file; retention pruning deletes it.
-func (f *FTP) Upload(ctx context.Context, dir, name, localPath string, progress func(n int64)) (string, error) {
-	file, err := os.Open(localPath)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	var body io.Reader = file
-	if progress != nil {
-		body = &progressReader{r: file, fn: progress}
-	}
-
+// upload is not a backup file; retention pruning deletes it once it is old
+// enough.
+func (f *FTP) Upload(ctx context.Context, dir, name string, body io.Reader, progress func(n int64)) (string, int64, error) {
 	remoteDir := f.remoteDir(dir)
 	remotePath := path.Join(remoteDir, name)
+	location := "ftp:" + remotePath
+
+	body, err := awaitData(body)
+	if err != nil {
+		return location, 0, err
+	}
+	counter := &countingReader{r: body}
+	body = counter
+	if progress != nil {
+		body = &progressReader{r: counter, fn: progress}
+	}
+
+	tempPath := remotePath + TempSuffix
+	stored := false // STOR was sent: tempPath may exist
 	err = f.with(ctx, func(c *ftp.ServerConn) error {
 		if err := ensureDir(c, remoteDir); err != nil {
 			return err
 		}
-		tempPath := remotePath + TempSuffix
+		stored = true
 		if err := c.Stor(tempPath, body); err != nil {
-			// Best effort: the connection may already be gone.
-			_ = c.Delete(tempPath)
 			return fmt.Errorf("ftp STOR %s: %w", tempPath, err)
 		}
 		if err := c.Rename(tempPath, remotePath); err != nil {
@@ -79,7 +82,23 @@ func (f *FTP) Upload(ctx context.Context, dir, name, localPath string, progress 
 		}
 		return nil
 	})
-	return "ftp:" + remotePath, err
+	if err != nil {
+		if stored {
+			f.removeTemp(ctx, tempPath)
+		}
+		return location, 0, err
+	}
+	return location, counter.n, nil
+}
+
+// removeTemp deletes the temporary file of a failed upload, best effort. It
+// uses a connection of its own and works after ctx is done: the upload's
+// connection is usually broken or closed by then. If it fails, retention
+// pruning deletes the file later.
+func (f *FTP) removeTemp(ctx context.Context, tempPath string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	_ = f.with(ctx, func(c *ftp.ServerConn) error { return c.Delete(tempPath) })
 }
 
 // List implements Storage.
@@ -173,6 +192,12 @@ func (f *FTP) RemoveDir(ctx context.Context, dir string) error {
 		}
 		return nil
 	})
+}
+
+// AbortIncomplete implements Storage. An unfinished FTP upload is an ordinary
+// file (see TempSuffix), so there is nothing to abort.
+func (f *FTP) AbortIncomplete(context.Context, string, time.Time, func(string) bool) ([]string, error) {
+	return nil, nil
 }
 
 // basenames strips directory parts (servers differ on full paths vs bare
